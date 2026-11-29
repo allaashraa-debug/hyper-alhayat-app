@@ -69,10 +69,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.model.AdminRole
 import com.example.data.model.AvailableCategories
+import com.example.data.model.OWNER_ADMIN_EMAIL
 import com.example.ui.MainViewModel
+import com.example.ui.components.AdminAuthDialog
 import com.example.ui.components.AdminPanelDialog
-import com.example.ui.components.AdminPinDialog
 import com.example.ui.components.CartBottomSheet
 import com.example.ui.components.CheckoutDialog
 import com.example.ui.components.CustomerOrdersDialog
@@ -101,7 +103,12 @@ fun MainScreen(
     val allRawProducts by viewModel.products.collectAsState()
     val cart by viewModel.cart.collectAsState()
     val allOrders by viewModel.allOrders.collectAsState()
+    val customerOrders by viewModel.customerOrders.collectAsState()
     val newOrdersCount by viewModel.newOrdersCount.collectAsState()
+    val adminRole by viewModel.adminRole.collectAsState()
+    val verifiedStaffName by viewModel.verifiedStaffName.collectAsState()
+    val isAuthChecking by viewModel.isAuthChecking.collectAsState()
+    val staffAccounts by viewModel.staffAccounts.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val subtotal by viewModel.cartSubtotal.collectAsState()
@@ -132,9 +139,14 @@ fun MainScreen(
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember { androidx.credentials.CredentialManager.create(context) }
 
+    LaunchedEffect(Unit) {
+        viewModel.onFirebaseAuthChanged(com.google.firebase.Firebase.auth.currentUser)
+    }
+
     DisposableEffect(Unit) {
         val authListener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
+            viewModel.onFirebaseAuthChanged(auth.currentUser)
         }
         com.google.firebase.Firebase.auth.addAuthStateListener(authListener)
         onDispose {
@@ -168,9 +180,11 @@ fun MainScreen(
                     .fillMaxWidth()
                     .statusBarsPadding()
             ) {
-                // Announcement Bar with Cloud Auth & Live Orders Badge
+                // Announcement Bar with Cloud Auth & Owner-Only Live Orders Badge
                 TopAnnouncementBar(
                     currentUser = currentUser,
+                    isOwnerAdmin = adminRole == AdminRole.OWNER_ADMIN,
+                    isStaffLoggedIn = adminRole == AdminRole.STAFF_CATALOG,
                     newOrdersCount = newOrdersCount,
                     onOpenMyOrders = { viewModel.openCustomerOrders() },
                     onOpenAdmin = { viewModel.openAdminPin() },
@@ -180,6 +194,8 @@ fun MainScreen(
                                 context = context,
                                 credentialManager = credentialManager,
                                 onAuthSuccess = { user ->
+                                    currentUser = user
+                                    viewModel.onFirebaseAuthChanged(user)
                                     viewModel.showToast("أهلاً بك يا ${user.displayName ?: "عميلنا العزيز"} ☁️")
                                 },
                                 onAuthError = { err ->
@@ -218,12 +234,12 @@ fun MainScreen(
                     }
                 }
 
-                // Live Admin Orders Alert Banner
-                if (newOrdersCount > 0) {
+                // Live Admin Orders Alert Banner (Owner Admin ONLY)
+                if (adminRole == AdminRole.OWNER_ADMIN && newOrdersCount > 0) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { viewModel.openAdminPin() }
+                            .clickable { viewModel.openAdminOrdersDirectly() }
                             .testTag("admin_live_new_orders_alert"),
                         color = Color(0xFFDC2626) // Vivid Alert Red
                     ) {
@@ -647,10 +663,10 @@ fun MainScreen(
         )
     }
 
-    // Customer Past Orders Dialog
+    // Customer Past Orders Dialog (strictly customer-scoped orders only)
     if (showCustomerOrdersDialog) {
         CustomerOrdersDialog(
-            orders = allOrders,
+            orders = customerOrders,
             onDismiss = { viewModel.closeCustomerOrders() },
             onViewOrderInvoice = { order ->
                 viewModel.closeCustomerOrders()
@@ -662,29 +678,55 @@ fun MainScreen(
         )
     }
 
-    // Admin PIN Dialog
+    // Admin / Staff Google Auth Dialog
     if (showAdminPinDialog) {
-        AdminPinDialog(
-            onDismiss = { viewModel.closeAdminPin() },
-            onVerifyPin = { pin -> viewModel.verifyAdminPin(pin) }
+        AdminAuthDialog(
+            currentUser = currentUser,
+            isAuthChecking = isAuthChecking,
+            onGoogleSignInClick = {
+                com.example.util.GoogleSignInHelper.onGoogleSignInClicked(
+                    context = context,
+                    credentialManager = credentialManager,
+                    onAuthSuccess = { user ->
+                        currentUser = user
+                        viewModel.onFirebaseAuthChanged(user)
+                        viewModel.showToast("تم اختيار حساب: ${user.email ?: user.displayName ?: "Google"}")
+                    },
+                    onAuthError = { err ->
+                        viewModel.showToast(err)
+                    },
+                    scope = coroutineScope
+                )
+            },
+            onVerifyOwner = { viewModel.verifyOwnerAdminAccess(currentUser) },
+            onVerifyStaff = { staffPassword -> viewModel.verifyStaffAccess(currentUser, staffPassword) },
+            onDismiss = { viewModel.closeAdminPin() }
         )
     }
 
-    // Admin Panel Dialog
+    // Admin / Staff Panel Dialog
     if (showAdminPanel) {
         AdminPanelDialog(
+            adminRole = adminRole,
+            staffName = verifiedStaffName,
+            ownerEmail = OWNER_ADMIN_EMAIL,
             products = allRawProducts,
             orders = allOrders,
+            staffAccounts = staffAccounts,
             activeTab = adminActiveTab,
             onTabSelected = { viewModel.setAdminTab(it) },
             orderFilter = adminOrderFilter,
             onFilterSelected = { viewModel.setAdminOrderFilter(it) },
             onDismiss = { viewModel.closeAdminPanel() },
+            onLogoutAdmin = { viewModel.logoutAdminSession() },
             onUpdateProduct = { id, p, w -> viewModel.adminUpdateProduct(id, p, w) },
             onAddProduct = { n, c, p, w, img -> viewModel.adminAddProduct(n, c, p, w, img) },
             onDeleteProduct = { viewModel.adminDeleteProduct(it) },
             onUpdateOrderStatus = { id, st -> viewModel.adminUpdateOrderStatus(id, st) },
-            onUpdateAdminPin = { viewModel.updateAdminPin(it) },
+            onAddOrUpdateStaff = { name, email, pass -> viewModel.addOrUpdateStaff(name, email, pass) },
+            onToggleStaffActive = { staff, active -> viewModel.toggleStaffActive(staff, active) },
+            onResetStaffPassword = { staff, pass -> viewModel.resetStaffPassword(staff, pass) },
+            onDeleteStaff = { staff -> viewModel.deleteStaff(staff) },
             isStoreOpen = isStoreOpen,
             onToggleStoreOpen = { viewModel.toggleStoreOpen(it) }
         )

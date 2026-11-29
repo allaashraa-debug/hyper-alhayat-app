@@ -26,7 +26,10 @@ import android.widget.Toast
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Check
@@ -38,9 +41,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.TrendingUp
@@ -49,6 +54,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -77,6 +83,7 @@ import com.example.util.ReceiptPrinterHelper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -97,30 +104,38 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.data.model.AdminRole
 import com.example.data.model.Order
 import com.example.data.model.Product
+import com.example.data.model.StaffAccount
 import com.example.ui.theme.BrandDark
 import com.example.ui.theme.BrandGreen
 import com.example.ui.theme.BrandRed
 import com.example.ui.theme.BrandYellow
 import com.example.ui.theme.TextSecondary
 import com.example.util.OrderWhatsAppHelper
+import com.google.firebase.auth.FirebaseUser
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
-fun AdminPinDialog(
-    onDismiss: () -> Unit,
-    onVerifyPin: (String) -> Unit
+fun AdminAuthDialog(
+    currentUser: FirebaseUser?,
+    isAuthChecking: Boolean,
+    onGoogleSignInClick: () -> Unit,
+    onVerifyOwner: () -> Unit,
+    onVerifyStaff: (staffPassword: String) -> Unit,
+    onDismiss: () -> Unit
 ) {
-    var pin by remember { mutableStateOf("") }
+    var selectedRoleTab by remember { mutableIntStateOf(0) }
+    var staffPassword by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.85f)
-                .padding(vertical = 20.dp),
+                .fillMaxWidth(0.92f)
+                .padding(vertical = 16.dp),
             shape = RoundedCornerShape(24.dp),
             color = Color.White,
             tonalElevation = 6.dp
@@ -144,67 +159,221 @@ fun AdminPinDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "تسجيل دخول لوحة الإدارة",
+                    text = "بوابة دخول الإدارة والموظفين 🔐",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Black,
-                    color = BrandDark
+                    color = BrandDark,
+                    textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "أدخل رمز PIN السري للإدارة والتحكم بالمتجر",
+                    text = "تسجيل آمن عبر حساب Google وصلاحيات محددة لكل دور",
                     fontSize = 11.sp,
                     color = TextSecondary,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { pin = it },
-                    placeholder = { Text("رمز PIN السري (••••)", fontSize = 14.sp) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_pin_input"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandRed,
-                        unfocusedBorderColor = Color(0xFFE5E7EB)
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Role selector tabs
+                TabRow(
+                    selectedTabIndex = selectedRoleTab,
+                    containerColor = Color(0xFFF3F4F6),
+                    contentColor = BrandGreen,
+                    indicator = { tabPositions ->
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(tabPositions[selectedRoleTab]),
+                            color = BrandGreen
+                        )
+                    },
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
                 ) {
-                    Button(
-                        onClick = { onVerifyPin(pin) },
+                    Tab(
+                        selected = selectedRoleTab == 0,
+                        onClick = { selectedRoleTab = 0 },
+                        text = {
+                            Text(
+                                "دخول المدير 👑",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selectedRoleTab == 0) BrandGreen else BrandDark
+                            )
+                        }
+                    )
+                    Tab(
+                        selected = selectedRoleTab == 1,
+                        onClick = { selectedRoleTab = 1 },
+                        text = {
+                            Text(
+                                "موظف البضاعة 📦",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selectedRoleTab == 1) BrandGreen else BrandDark
+                            )
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Current Google account status card
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (currentUser != null) Color(0xFFF0FDF4) else Color(0xFFF8FAFC),
+                    border = BorderStroke(
+                        1.dp,
+                        if (currentUser != null) Color(0xFFBBF7D0) else Color(0xFFE2E8F0)
+                    )
+                ) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (currentUser != null) "حساب Google المتصل حالياً:" else "لم يتم تسجيل الدخول بحساب Google بعد",
+                                fontSize = 10.sp,
+                                color = TextSecondary
+                            )
+                            if (currentUser != null) {
+                                Text(
+                                    text = currentUser.email ?: currentUser.displayName ?: "مستخدم مسجل",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BrandDark
+                                )
+                            }
+                        }
+                        TextButton(onClick = onGoogleSignInClick) {
+                            Text(
+                                text = if (currentUser != null) "تبديل الحساب" else "اختيار حساب",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = BrandRed
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (selectedRoleTab == 0) {
+                    Text(
+                        text = "مخصص لصاحب المتجر فقط لقراءة جميع الطلبات، التقارير، التحكم بالمتجر، وإضافة الموظفين.",
+                        fontSize = 11.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Button(
+                        onClick = {
+                            if (currentUser == null) onGoogleSignInClick() else onVerifyOwner()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
                             .height(44.dp)
-                            .testTag("admin_pin_login_button"),
+                            .testTag("admin_owner_login_button"),
                         colors = ButtonDefaults.buttonColors(containerColor = BrandGreen),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("دخول", fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(
+                            text = if (currentUser == null) "تسجيل الدخول بحساب Google للمدير" else "تأكيد ودخول لوحة المدير 👑",
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "سجّل بإيميل Google الذي أضافه المدير لك في الإعدادات ثم أدخل كلمة سر الموظف:",
+                        fontSize = 11.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = staffPassword,
+                        onValueChange = { staffPassword = it },
+                        placeholder = { Text("كلمة سر الموظف", fontSize = 13.sp) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("staff_password_input"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = BrandGreen,
+                            unfocusedBorderColor = Color(0xFFE5E7EB)
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (currentUser == null) {
+                        OutlinedButton(
+                            onClick = onGoogleSignInClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                                .testTag("staff_google_signin_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("1. اختيار حساب Google الخاص بالموظف", fontWeight = FontWeight.Bold, color = BrandDark, fontSize = 12.sp)
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
                     }
 
-                    OutlinedButton(
-                        onClick = onDismiss,
+                    Button(
+                        onClick = {
+                            if (currentUser == null) {
+                                onGoogleSignInClick()
+                            } else {
+                                onVerifyStaff(staffPassword)
+                            }
+                        },
+                        enabled = !isAuthChecking,
                         modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp),
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("staff_login_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandDark),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("إلغاء", color = BrandDark)
+                        if (isAuthChecking) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
+                                text = "دخول قسم البضاعة والأسعار 📦",
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                fontSize = 12.5.sp
+                            )
+                        }
                     }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("إلغاء والعودة للمتجر", color = TextSecondary, fontSize = 12.sp)
                 }
             }
         }
@@ -214,22 +383,31 @@ fun AdminPinDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminPanelDialog(
+    adminRole: AdminRole,
+    staffName: String,
+    ownerEmail: String,
     products: List<Product>,
     orders: List<Order>,
+    staffAccounts: List<StaffAccount>,
     activeTab: Int,
     onTabSelected: (Int) -> Unit,
     orderFilter: String,
     onFilterSelected: (String) -> Unit,
     onDismiss: () -> Unit,
+    onLogoutAdmin: () -> Unit,
     onUpdateProduct: (id: String, price: Double, weight: String) -> Unit,
     onAddProduct: (name: String, cat: String, price: Double, weight: String, img: String) -> Unit,
     onDeleteProduct: (id: String) -> Unit,
     onUpdateOrderStatus: (orderId: String, status: String) -> Unit,
-    onUpdateAdminPin: (String) -> Boolean = { true },
+    onAddOrUpdateStaff: (name: String, email: String, password: String) -> Unit,
+    onToggleStaffActive: (staff: StaffAccount, active: Boolean) -> Unit,
+    onResetStaffPassword: (staff: StaffAccount, newPassword: String) -> Unit,
+    onDeleteStaff: (staff: StaffAccount) -> Unit,
     isStoreOpen: Boolean = true,
     onToggleStoreOpen: (Boolean) -> Unit = {}
 ) {
-    var showChangePinDialog by remember { mutableStateOf(false) }
+    val isOwner = adminRole == AdminRole.OWNER_ADMIN
+    val safeTab = activeTab.coerceIn(0, 3)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -256,13 +434,13 @@ fun AdminPanelDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "لوحة تحكم وإدارة المتجر ⚡",
-                            fontSize = 17.sp,
+                            text = if (isOwner) "لوحة تحكم وإدارة المتجر 👑" else "بوابة موظف البضاعة والأسعار 📦",
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Black,
                             color = BrandDark
                         )
                         Text(
-                            text = "التحكم الكامل في المتجر، الفواتير، والتقارير",
+                            text = if (isOwner) "مدير المتجر: $ownerEmail" else "الموظف: ${staffName.ifBlank { "موظف إدخال البيانات" }} • صلاحية المنتجات فقط",
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
@@ -270,12 +448,13 @@ fun AdminPanelDialog(
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
-                            onClick = { showChangePinDialog = true }
+                            onClick = onLogoutAdmin,
+                            modifier = Modifier.testTag("admin_logout_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Key,
-                                contentDescription = "تغيير رمز PIN",
-                                tint = BrandDark
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = "تسجيل خروج الإدارة",
+                                tint = BrandRed
                             )
                         }
 
@@ -290,194 +469,202 @@ fun AdminPanelDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Store Open / Closed Switch Card
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isStoreOpen) Color(0xFFF0FDF4) else Color(0xFFFEF2F2)
-                    ),
-                    border = BorderStroke(1.dp, if (isStoreOpen) Color(0xFFBBF7D0) else Color(0xFFFECACA))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                if (!isOwner) {
+                    // Staff least-privilege banner + Catalog-only editor
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFEFF6FF),
+                        border = BorderStroke(1.dp, Color(0xFFBFDBFE))
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isStoreOpen) BrandGreen else BrandRed)
+                            Icon(
+                                imageVector = Icons.Default.Badge,
+                                contentDescription = null,
+                                tint = Color(0xFF1D4ED8),
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = if (isStoreOpen) "الهايبر مفتوح لاستقبال الطلبات 🟢" else "الهايبر مغلق حالياً (الطلبات متوقفة) 🔴",
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 12.sp,
-                                    color = if (isStoreOpen) Color(0xFF166534) else Color(0xFF991B1B)
+                            Text(
+                                text = "صلاحية موظف إدخال البيانات: يمكنك إضافة المنتجات وتعديل الأسعار والأوزان فقط 🔒",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF1E3A8A)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    AdminProductsTab(
+                        products = products,
+                        onUpdateProduct = onUpdateProduct,
+                        onAddProduct = onAddProduct,
+                        onDeleteProduct = onDeleteProduct
+                    )
+                } else {
+                    // Store Open / Closed Switch Card (Owner only)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isStoreOpen) Color(0xFFF0FDF4) else Color(0xFFFEF2F2)
+                        ),
+                        border = BorderStroke(1.dp, if (isStoreOpen) Color(0xFFBBF7D0) else Color(0xFFFECACA))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isStoreOpen) BrandGreen else BrandRed)
                                 )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = if (isStoreOpen) "الهايبر مفتوح لاستقبال الطلبات 🟢" else "الهايبر مغلق حالياً (الطلبات متوقفة) 🔴",
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 12.sp,
+                                        color = if (isStoreOpen) Color(0xFF166534) else Color(0xFF991B1B)
+                                    )
+                                    Text(
+                                        text = if (isStoreOpen) "الزبائن يستطيعون إرسال طلباتهم فوراً" else "يظهر تنبيه للعملاء بمواعيد العمل الرسمية",
+                                        fontSize = 10.sp,
+                                        color = if (isStoreOpen) Color(0xFF15803D) else Color(0xFFB91C1C)
+                                    )
+                                }
+                            }
+
+                            Switch(
+                                checked = isStoreOpen,
+                                onCheckedChange = { onToggleStoreOpen(it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = BrandGreen,
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = BrandRed
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Owner Tabs: Products, Orders, Reports, Settings
+                    TabRow(
+                        selectedTabIndex = safeTab,
+                        containerColor = Color(0xFFF3F4F6),
+                        contentColor = BrandGreen,
+                        indicator = { tabPositions ->
+                            TabRowDefaults.SecondaryIndicator(
+                                Modifier.tabIndicatorOffset(tabPositions[safeTab]),
+                                color = BrandGreen
+                            )
+                        },
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                    ) {
+                        Tab(
+                            selected = safeTab == 0,
+                            onClick = { onTabSelected(0) },
+                            text = {
                                 Text(
-                                    text = if (isStoreOpen) "الزبائن يستطيعون إرسال طلباتهم فوراً" else "يظهر تنبيه للعملاء بمواعيد العمل الرسمية",
-                                    fontSize = 10.sp,
-                                    color = if (isStoreOpen) Color(0xFF15803D) else Color(0xFFB91C1C)
+                                    "المنتجات 📦",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp,
+                                    color = if (safeTab == 0) BrandGreen else BrandDark
                                 )
                             }
-                        }
-
-                        Switch(
-                            checked = isStoreOpen,
-                            onCheckedChange = { onToggleStoreOpen(it) },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = BrandGreen,
-                                uncheckedThumbColor = Color.White,
-                                uncheckedTrackColor = BrandRed
-                            )
+                        )
+                        Tab(
+                            selected = safeTab == 1,
+                            onClick = { onTabSelected(1) },
+                            text = {
+                                Text(
+                                    "الطلبات (${orders.size}) 🧾",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp,
+                                    color = if (safeTab == 1) BrandGreen else BrandDark
+                                )
+                            }
+                        )
+                        Tab(
+                            selected = safeTab == 2,
+                            onClick = { onTabSelected(2) },
+                            text = {
+                                Text(
+                                    "التقارير 📊",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp,
+                                    color = if (safeTab == 2) BrandGreen else BrandDark
+                                )
+                            }
+                        )
+                        Tab(
+                            selected = safeTab == 3,
+                            onClick = { onTabSelected(3) },
+                            text = {
+                                Text(
+                                    "الإعدادات ⚙️",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp,
+                                    color = if (safeTab == 3) BrandGreen else BrandDark
+                                )
+                            }
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                // Tabs: Products vs Orders vs Reports
-                TabRow(
-                    selectedTabIndex = activeTab,
-                    containerColor = Color(0xFFF3F4F6),
-                    contentColor = BrandGreen,
-                    indicator = { tabPositions ->
-                        TabRowDefaults.SecondaryIndicator(
-                            Modifier.tabIndicatorOffset(tabPositions[activeTab]),
-                            color = BrandGreen
-                        )
-                    },
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                ) {
-                    Tab(
-                        selected = activeTab == 0,
-                        onClick = { onTabSelected(0) },
-                        text = {
-                            Text(
-                                "المنتجات 📦",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                color = if (activeTab == 0) BrandGreen else BrandDark
+                    when (safeTab) {
+                        0 -> {
+                            AdminProductsTab(
+                                products = products,
+                                onUpdateProduct = onUpdateProduct,
+                                onAddProduct = onAddProduct,
+                                onDeleteProduct = onDeleteProduct
                             )
                         }
-                    )
-                    Tab(
-                        selected = activeTab == 1,
-                        onClick = { onTabSelected(1) },
-                        text = {
-                            Text(
-                                "الطلبات (${orders.size}) 🧾",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                color = if (activeTab == 1) BrandGreen else BrandDark
+                        1 -> {
+                            AdminOrdersTab(
+                                orders = orders,
+                                currentFilter = orderFilter,
+                                onFilterSelected = onFilterSelected,
+                                onUpdateStatus = onUpdateOrderStatus
                             )
                         }
-                    )
-                    Tab(
-                        selected = activeTab == 2,
-                        onClick = { onTabSelected(2) },
-                        text = {
-                            Text(
-                                "التقارير والأرباح 📊",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                color = if (activeTab == 2) BrandGreen else BrandDark
+                        2 -> {
+                            AdminReportsTab(
+                                orders = orders,
+                                products = products
                             )
                         }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                when (activeTab) {
-                    0 -> {
-                        AdminProductsTab(
-                            products = products,
-                            onUpdateProduct = onUpdateProduct,
-                            onAddProduct = onAddProduct,
-                            onDeleteProduct = onDeleteProduct
-                        )
-                    }
-                    1 -> {
-                        AdminOrdersTab(
-                            orders = orders,
-                            currentFilter = orderFilter,
-                            onFilterSelected = onFilterSelected,
-                            onUpdateStatus = onUpdateOrderStatus
-                        )
-                    }
-                    2 -> {
-                        AdminReportsTab(
-                            orders = orders,
-                            products = products
-                        )
+                        3 -> {
+                            AdminSettingsTab(
+                                ownerEmail = ownerEmail,
+                                staffAccounts = staffAccounts,
+                                onAddOrUpdateStaff = onAddOrUpdateStaff,
+                                onToggleStaffActive = onToggleStaffActive,
+                                onResetStaffPassword = onResetStaffPassword,
+                                onDeleteStaff = onDeleteStaff
+                            )
+                        }
                     }
                 }
             }
         }
-    }
-
-    if (showChangePinDialog) {
-        var newPinInput by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showChangePinDialog = false },
-            title = {
-                Text(
-                    text = "تغيير رمز PIN السري للإدارة 🔒",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = BrandDark
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "أدخل رمز PIN الجديد (4 أرقام أو أكثر) لفتح لوحة الإدارة:",
-                        fontSize = 13.sp,
-                        color = TextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = newPinInput,
-                        onValueChange = { newPinInput = it },
-                        placeholder = { Text("رمز PIN الجديد (مثال: 5892)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (onUpdateAdminPin(newPinInput)) {
-                            showChangePinDialog = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreen),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("حفظ الرمز السري", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showChangePinDialog = false }) {
-                    Text("إلغاء", color = BrandDark)
-                }
-            }
-        )
     }
 }
 
@@ -1567,5 +1754,357 @@ private fun AdminReportsTab(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AdminSettingsTab(
+    ownerEmail: String,
+    staffAccounts: List<StaffAccount>,
+    onAddOrUpdateStaff: (name: String, email: String, password: String) -> Unit,
+    onToggleStaffActive: (staff: StaffAccount, active: Boolean) -> Unit,
+    onResetStaffPassword: (staff: StaffAccount, newPassword: String) -> Unit,
+    onDeleteStaff: (staff: StaffAccount) -> Unit
+) {
+    var staffNameInput by remember { mutableStateOf("") }
+    var staffEmailInput by remember { mutableStateOf("") }
+    var staffPasswordInput by remember { mutableStateOf("") }
+    var passwordResetTarget by remember { mutableStateOf<StaffAccount?>(null) }
+    var newResetPassword by remember { mutableStateOf("") }
+    var deleteConfirmTarget by remember { mutableStateOf<StaffAccount?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(460.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Owner Status Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDF4)),
+            border = BorderStroke(1.dp, Color(0xFFBBF7D0))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AdminPanelSettings,
+                    contentDescription = null,
+                    tint = BrandGreen,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "حساب مالك المتجر الرئيسي 👑",
+                        fontWeight = FontWeight.Black,
+                        fontSize = 13.sp,
+                        color = Color(0xFF166534)
+                    )
+                    Text(
+                        text = ownerEmail,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF15803D)
+                    )
+                    Text(
+                        text = "يملك صلاحية قراءة الطلبات وإدارة الموظفين والمنتجات، ولا يظهر سجل الطلبات للعملاء أو الموظفين.",
+                        fontSize = 10.sp,
+                        color = Color(0xFF166534)
+                    )
+                }
+            }
+        }
+
+        // Add Staff Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.PersonAdd,
+                        contentDescription = null,
+                        tint = BrandDark,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "إضافة موظف إدخال بضاعة وأسعار",
+                        fontWeight = FontWeight.Black,
+                        fontSize = 13.sp,
+                        color = BrandDark
+                    )
+                }
+
+                Text(
+                    text = "أدخل بريد الموظف وكلمة السر التي سيسجل بها. الموظف يدخل لقسم المنتجات والأسعار فقط.",
+                    fontSize = 11.sp,
+                    color = TextSecondary
+                )
+
+                OutlinedTextField(
+                    value = staffNameInput,
+                    onValueChange = { staffNameInput = it },
+                    placeholder = { Text("اسم الموظف (مثال: محمد علي)", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_staff_name_input"),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                OutlinedTextField(
+                    value = staffEmailInput,
+                    onValueChange = { staffEmailInput = it },
+                    placeholder = { Text("بريد الموظف (example@gmail.com)", fontSize = 12.sp) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_staff_email_input"),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                OutlinedTextField(
+                    value = staffPasswordInput,
+                    onValueChange = { staffPasswordInput = it },
+                    placeholder = { Text("كلمة سر الموظف (4 أحرف أو أكثر)", fontSize = 12.sp) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_staff_password_input"),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                Button(
+                    onClick = {
+                        onAddOrUpdateStaff(staffNameInput, staffEmailInput, staffPasswordInput)
+                        if (staffNameInput.isNotBlank() && staffEmailInput.contains("@") && staffPasswordInput.length >= 4) {
+                            staffNameInput = ""
+                            staffEmailInput = ""
+                            staffPasswordInput = ""
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .testTag("add_staff_submit_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreen),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("حفظ وإعطاء صلاحية للموظف ✅", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        }
+
+        // Staff Accounts List
+        Text(
+            text = "الموظفون المسجلون (${staffAccounts.size})",
+            fontWeight = FontWeight.Black,
+            fontSize = 13.sp,
+            color = BrandDark
+        )
+
+        if (staffAccounts.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, Color(0xFFE5E7EB))
+            ) {
+                Text(
+                    text = "لا يوجد موظفون مضافون حالياً. استخدم النموذج أعلاه لإضافة موظف إدخال بيانات.",
+                    fontSize = 11.5.sp,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                )
+            }
+        } else {
+            staffAccounts.forEach { staff ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (staff.isActive) Color.White else Color(0xFFFEF2F2)
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (staff.isActive) Color(0xFFE5E7EB) else Color(0xFFFECACA)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = staff.name.ifBlank { "موظف" },
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 13.sp,
+                                        color = BrandDark
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (staff.isActive) Color(0xFFDCFCE7) else Color(0xFFFEE2E2)
+                                    ) {
+                                        Text(
+                                            text = if (staff.isActive) "نشط 🟢" else "موقوف 🔴",
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (staff.isActive) Color(0xFF166534) else Color(0xFF991B1B),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = staff.email,
+                                    fontSize = 11.5.sp,
+                                    color = TextSecondary
+                                )
+                            }
+
+                            Switch(
+                                checked = staff.isActive,
+                                onCheckedChange = { onToggleStaffActive(staff, it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = BrandGreen,
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = BrandRed
+                                )
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    newResetPassword = ""
+                                    passwordResetTarget = staff
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Key,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = BrandDark
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("تغيير كلمة السر", fontSize = 11.sp, color = BrandDark, fontWeight = FontWeight.Bold)
+                            }
+
+                            OutlinedButton(
+                                onClick = { deleteConfirmTarget = staff },
+                                modifier = Modifier.height(36.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, Color(0xFFFCA5A5))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "حذف الموظف",
+                                    modifier = Modifier.size(14.dp),
+                                    tint = BrandRed
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("حذف", fontSize = 11.sp, color = BrandRed, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    passwordResetTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { passwordResetTarget = null },
+            title = { Text("تغيير كلمة سر ${target.name}", fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = newResetPassword,
+                    onValueChange = { newResetPassword = it },
+                    placeholder = { Text("كلمة السر الجديدة (4 أحرف+)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onResetStaffPassword(target, newResetPassword)
+                        passwordResetTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreen)
+                ) {
+                    Text("تحديث", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { passwordResetTarget = null }) {
+                    Text("إلغاء", color = BrandDark)
+                }
+            }
+        )
+    }
+
+    deleteConfirmTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmTarget = null },
+            title = { Text("حذف الموظف نهائياً؟", fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = { Text("سيتم إيقاف دخول ${target.name} (${target.email}) لقسم البضاعة والأسعار فوراً.", fontSize = 12.sp) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteStaff(target)
+                        deleteConfirmTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandRed)
+                ) {
+                    Text("حذف الصلاحية", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmTarget = null }) {
+                    Text("إلغاء", color = BrandDark)
+                }
+            }
+        )
     }
 }

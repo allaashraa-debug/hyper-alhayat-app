@@ -8,17 +8,24 @@ import com.example.data.local.OrderDao
 import com.example.data.local.ProductDao
 import com.example.data.model.Order
 import com.example.data.model.Product
+import com.example.data.model.StaffAccount
+import com.example.data.model.StaffPasswordHasher
 import com.example.util.OrderNotificationHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -36,17 +43,25 @@ class MarketRepository(
     val allProducts: Flow<List<Product>> = productDao.getAllProducts()
     val allOrders: Flow<List<Order>> = orderDao.getAllOrders()
 
+    private val _staffAccounts = MutableStateFlow<List<StaffAccount>>(emptyList())
+    val staffAccounts: StateFlow<List<StaffAccount>> = _staffAccounts.asStateFlow()
+
+    private val _cloudStoreOpen = MutableStateFlow<Boolean?>(null)
+    val cloudStoreOpen: StateFlow<Boolean?> = _cloudStoreOpen.asStateFlow()
+
     private var isFirstOrdersSnapshot = true
     private val notifiedOrderIds = mutableSetOf<String>()
     private val pendingOrderStatusUpdates = ConcurrentHashMap.newKeySet<String>()
+    private var storeOrdersListener: ListenerRegistration? = null
+    private var staffAccountsListener: ListenerRegistration? = null
     @Volatile
     private var deletedProductIds: Set<String> = emptySet()
 
     init {
         OrderNotificationHelper.initAndSubscribe(context)
         syncDeletedProductsFromFirestore()
+        syncStoreStatusFromFirestore()
         syncProductsFromFirestore()
-        syncStoreOrdersFromFirestore()
     }
 
     private fun docToProduct(doc: DocumentSnapshot): Product? {
@@ -156,9 +171,243 @@ class MarketRepository(
         }
     }
 
+    fun updateCloudAdminAccess(isOwnerAdmin: Boolean) {
+        if (isOwnerAdmin) {
+            if (storeOrdersListener == null) {
+                syncStoreOrdersFromFirestore()
+            }
+            if (staffAccountsListener == null) {
+                syncStaffAccountsFromFirestore()
+            }
+        } else {
+            storeOrdersListener?.remove()
+            storeOrdersListener = null
+            staffAccountsListener?.remove()
+            staffAccountsListener = null
+            isFirstOrdersSnapshot = true
+            _staffAccounts.value = emptyList()
+        }
+    }
+
+    private fun syncStoreStatusFromFirestore() {
+        try {
+            db.collection("store_settings").document("status")
+                .addSnapshotListener { doc, error ->
+                    if (error != null) return@addSnapshotListener
+                    val open = doc?.getBoolean("isOpen")
+                    if (open != null) {
+                        _cloudStoreOpen.value = open
+                    }
+                }
+        } catch (e: Exception) {
+            Log.w("Firestore", "Failed to initialize store status listener: ${e.message}")
+        }
+    }
+
+    suspend fun setStoreOpenStatus(open: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            db.collection("store_settings").document("status")
+                .set(mapOf("isOpen" to open, "updatedAt" to System.currentTimeMillis()))
+                .await()
+            _cloudStoreOpen.value = open
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Firestore", "Failed to update store status: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    private fun syncStaffAccountsFromFirestore() {
+        try {
+            staffAccountsListener?.remove()
+            staffAccountsListener = db.collection("staff_accounts")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        Log.w("Firestore", "Staff accounts listen failed: ${error.message}")
+                        return@addSnapshotListener
+                    }
+                    try {
+                        val list = snapshot?.documents?.mapNotNull { doc ->
+                            val data = doc.data ?: return@mapNotNull null
+                            StaffAccount(
+                                email = (data["email"] as? String) ?: doc.id,
+                                name = (data["name"] as? String) ?: "",
+                                role = (data["role"] as? String) ?: "catalog_editor",
+                                isActive = (data["isActive"] as? Boolean) ?: true,
+                                passwordSalt = (data["passwordSalt"] as? String) ?: "",
+                                passwordHash = (data["passwordHash"] as? String) ?: "",
+                                staffUid = (data["staffUid"] as? String) ?: "",
+                                createdBy = (data["createdBy"] as? String) ?: "",
+                                createdAt = (data["createdAt"] as? Number)?.toLong() ?: 0L,
+                                updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
+                            )
+                        }?.sortedByDescending { it.createdAt } ?: emptyList()
+                        _staffAccounts.value = list
+                    } catch (e: Exception) {
+                        Log.w("Firestore", "Error parsing staff_accounts: ${e.message}")
+                    }
+                }
+        } catch (e: Exception) {
+            Log.w("Firestore", "Failed to initialize staff_accounts listener: ${e.message}")
+        }
+    }
+
+    suspend fun verifyStaffCredentials(email: String, password: String): Result<StaffAccount> = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank() || password.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("يرجى إدخال البريد الإلكتروني وكلمة السر"))
+        }
+        try {
+            val snap = db.collection("staff_accounts").document(cleanEmail).get().await()
+            if (!snap.exists()) {
+                return@withContext Result.failure(IllegalStateException("هذا الحساب غير مسجل كموظف من قِبل الإدارة"))
+            }
+            val data = snap.data ?: emptyMap()
+            val account = StaffAccount(
+                email = (data["email"] as? String) ?: snap.id,
+                name = (data["name"] as? String) ?: "",
+                role = (data["role"] as? String) ?: "catalog_editor",
+                isActive = (data["isActive"] as? Boolean) ?: false,
+                passwordSalt = (data["passwordSalt"] as? String) ?: "",
+                passwordHash = (data["passwordHash"] as? String) ?: "",
+                staffUid = (data["staffUid"] as? String) ?: "",
+                createdBy = (data["createdBy"] as? String) ?: "",
+                createdAt = (data["createdAt"] as? Number)?.toLong() ?: 0L,
+                updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
+            )
+            if (!account.isActive) {
+                return@withContext Result.failure(IllegalStateException("تم إيقاف هذا الحساب من قِبل الإدارة 🔒"))
+            }
+            if (!StaffPasswordHasher.verifyPassword(password, account.passwordSalt, account.passwordHash)) {
+                return@withContext Result.failure(IllegalArgumentException("كلمة سر الموظف غير صحيحة ❌"))
+            }
+            Result.success(account)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Firestore", "Staff verification failed: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveStaffAccount(
+        name: String,
+        email: String,
+        password: String,
+        ownerEmail: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim().lowercase()
+        val cleanName = name.trim()
+        if (cleanName.isBlank() || !cleanEmail.contains("@") || password.length < 4) {
+            return@withContext Result.failure(IllegalArgumentException("بيانات الموظف غير مكتملة (الاسم، إيميل صحيح، كلمة سر 4 أحرف+)"))
+        }
+        try {
+            val existingDoc = db.collection("staff_accounts").document(cleanEmail).get().await()
+            val existingUid = (existingDoc.getString("staffUid")) ?: ""
+            val existingCreatedAt = existingDoc.getLong("createdAt") ?: System.currentTimeMillis()
+
+            val salt = StaffPasswordHasher.generateSalt()
+            val hash = StaffPasswordHasher.hashPassword(salt, password)
+            val now = System.currentTimeMillis()
+            val payload = hashMapOf<String, Any>(
+                "email" to cleanEmail,
+                "name" to cleanName,
+                "role" to "catalog_editor",
+                "isActive" to true,
+                "passwordSalt" to salt,
+                "passwordHash" to hash,
+                "createdBy" to ownerEmail.lowercase(),
+                "createdAt" to existingCreatedAt,
+                "updatedAt" to now
+            )
+            if (existingUid.isNotBlank()) {
+                payload["staffUid"] = existingUid
+            }
+            db.collection("staff_accounts").document(cleanEmail).set(payload).await()
+            if (existingUid.isNotBlank()) {
+                db.collection("staff_by_uid").document(existingUid).set(
+                    mapOf(
+                        "email" to cleanEmail,
+                        "role" to "catalog_editor",
+                        "isActive" to true,
+                        "updatedAt" to now
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Firestore", "Failed to save staff account: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleStaffActive(staff: StaffAccount, active: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val now = System.currentTimeMillis()
+            db.collection("staff_accounts").document(staff.email.lowercase())
+                .update(mapOf("isActive" to active, "updatedAt" to now))
+                .await()
+            if (staff.staffUid.isNotBlank()) {
+                db.collection("staff_by_uid").document(staff.staffUid)
+                    .update(mapOf("isActive" to active, "updatedAt" to now))
+                    .await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Firestore", "Failed to toggle staff active: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateStaffPassword(staff: StaffAccount, newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (newPassword.length < 4) {
+            return@withContext Result.failure(IllegalArgumentException("كلمة السر يجب أن تكون 4 أحرف على الأقل"))
+        }
+        try {
+            val salt = StaffPasswordHasher.generateSalt()
+            val hash = StaffPasswordHasher.hashPassword(salt, newPassword)
+            db.collection("staff_accounts").document(staff.email.lowercase())
+                .update(
+                    mapOf(
+                        "passwordSalt" to salt,
+                        "passwordHash" to hash,
+                        "updatedAt" to System.currentTimeMillis()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Firestore", "Failed to update staff password: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteStaffAccount(staff: StaffAccount): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            db.collection("staff_accounts").document(staff.email.lowercase()).delete().await()
+            if (staff.staffUid.isNotBlank()) {
+                db.collection("staff_by_uid").document(staff.staffUid).delete().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Firestore", "Failed to delete staff account: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
     private fun syncStoreOrdersFromFirestore() {
         try {
-            db.collection("store_orders").addSnapshotListener { snapshot, error ->
+            storeOrdersListener?.remove()
+            storeOrdersListener = db.collection("store_orders").addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.w("Firestore", "Store orders sync listen failed: ${error.message}")
                     return@addSnapshotListener
@@ -340,9 +589,20 @@ class MarketRepository(
                 }
                 prodSnapshots.forEach { (prod, qty, snapAndRef) ->
                     val (snap, ref) = snapAndRef
-                    val currentStock = (snap.getLong("stock")?.toInt()) ?: prod.stock
-                    val newStock = (currentStock - qty).coerceAtLeast(0)
-                    tx.set(ref, productStockPayload(prod, newStock), SetOptions.merge())
+                    if (snap.exists()) {
+                        val currentStock = (snap.getLong("stock")?.toInt()) ?: prod.stock
+                        val newStock = (currentStock - qty).coerceAtLeast(0)
+                        if (newStock < currentStock) {
+                            tx.update(
+                                ref,
+                                mapOf(
+                                    "stock" to newStock,
+                                    "available" to (newStock > 0),
+                                    "isAvailable" to (newStock > 0)
+                                )
+                            )
+                        }
+                    }
                 }
                 tx.set(orderRef, orderToSave)
                 null

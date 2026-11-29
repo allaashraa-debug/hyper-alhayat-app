@@ -39,12 +39,16 @@ import com.google.firebase.auth.FirebaseUser
 @Composable
 fun TopAnnouncementBar(
     currentUser: FirebaseUser?,
+    isOwnerAdmin: Boolean = false,
+    isStaffLoggedIn: Boolean = false,
     newOrdersCount: Int = 0,
     onOpenMyOrders: () -> Unit,
     onOpenAdmin: () -> Unit,
     onSignInClicked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val showOrdersAlert = isOwnerAdmin && newOrdersCount > 0
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -133,11 +137,17 @@ fun TopAnnouncementBar(
                     }
                 }
 
-                // Admin Button with Live Order Counter
+                // Admin / Staff Button (order count shown ONLY to Owner Admin)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (newOrdersCount > 0) BrandRed else Color.White.copy(alpha = 0.12f))
+                        .background(
+                            when {
+                                showOrdersAlert -> BrandRed
+                                isOwnerAdmin || isStaffLoggedIn -> BrandGreen.copy(alpha = 0.35f)
+                                else -> Color.White.copy(alpha = 0.12f)
+                            }
+                        )
                         .clickable { onOpenAdmin() }
                         .padding(horizontal = 7.dp, vertical = 3.dp)
                         .testTag("top_admin_button"),
@@ -145,14 +155,19 @@ fun TopAnnouncementBar(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = if (newOrdersCount > 0) Icons.Default.NotificationsActive else Icons.Default.Lock,
+                            imageVector = if (showOrdersAlert) Icons.Default.NotificationsActive else Icons.Default.Lock,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(11.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
-                            text = if (newOrdersCount > 0) "طلبات ($newOrdersCount) 🚨" else "الأدمن",
+                            text = when {
+                                showOrdersAlert -> "طلبات ($newOrdersCount) 🚨"
+                                isOwnerAdmin -> "لوحة المدير"
+                                isStaffLoggedIn -> "بوابة الموظف"
+                                else -> "الإدارة"
+                            },
                             color = Color.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold

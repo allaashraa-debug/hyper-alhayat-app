@@ -4,11 +4,15 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
+import com.example.data.model.AdminRole
 import com.example.data.model.CartItem
+import com.example.data.model.OWNER_ADMIN_EMAIL
 import com.example.data.model.Order
 import com.example.data.model.OrderItem
 import com.example.data.model.Product
+import com.example.data.model.StaffAccount
 import com.example.data.repository.MarketRepository
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +28,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         getApplication<Application>().getSharedPreferences("hyper_admin_prefs", android.content.Context.MODE_PRIVATE)
     }
 
+    private val _localOrderIds = MutableStateFlow<Set<String>>(emptySet())
+    private val _currentUserId = MutableStateFlow<String?>(null)
+
+    private val _adminRole = MutableStateFlow(AdminRole.NONE)
+    val adminRole: StateFlow<AdminRole> = _adminRole.asStateFlow()
+
+    private val _verifiedStaffName = MutableStateFlow("")
+    val verifiedStaffName: StateFlow<String> = _verifiedStaffName.asStateFlow()
+
+    private val _isAuthChecking = MutableStateFlow(false)
+    val isAuthChecking: StateFlow<Boolean> = _isAuthChecking.asStateFlow()
+
     private val _isStoreOpen = MutableStateFlow(true)
     val isStoreOpen: StateFlow<Boolean> = _isStoreOpen.asStateFlow()
 
@@ -31,21 +47,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         val db = AppDatabase.getDatabase(application, viewModelScope)
         repository = MarketRepository(application, db.productDao(), db.orderDao(), viewModelScope)
-        viewModelScope.launch {
-            repository.ensureDefaultProducts()
-        }
+        _localOrderIds.value = adminPrefs.getStringSet("local_customer_order_ids", emptySet())?.toSet() ?: emptySet()
         _isStoreOpen.value = adminPrefs.getBoolean("is_store_open", true)
+
+        viewModelScope.launch {
+            repository.cloudStoreOpen.collect { open ->
+                if (open != null) {
+                    _isStoreOpen.value = open
+                    adminPrefs.edit().putBoolean("is_store_open", open).apply()
+                }
+            }
+        }
     }
 
     val products: StateFlow<List<Product>> = repository.allProducts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val staffAccounts: StateFlow<List<StaffAccount>> = repository.staffAccounts
+
     val allOrders: StateFlow<List<Order>> = repository.allOrders
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val newOrdersCount: StateFlow<Int> = repository.allOrders
-        .map { orders -> orders.count { it.status == "new" } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    // Customer-visible orders: strictly scoped to this device's placed orders or signed-in UID
+    val customerOrders: StateFlow<List<Order>> = combine(
+        allOrders,
+        _localOrderIds,
+        _currentUserId
+    ) { orders, localIds, uid ->
+        orders.filter { ord ->
+            ord.id in localIds || (!uid.isNullOrBlank() && ord.userId == uid)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val newOrdersCount: StateFlow<Int> = combine(
+        repository.allOrders,
+        _adminRole
+    ) { orders, role ->
+        if (role == AdminRole.OWNER_ADMIN) orders.count { it.status == "new" } else 0
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     private val _selectedCategory = MutableStateFlow("all")
     val selectedCategory: StateFlow<String> = _selectedCategory.asStateFlow()
@@ -227,8 +266,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleStoreOpen(open: Boolean) {
+        if (_adminRole.value != AdminRole.OWNER_ADMIN) {
+            showToast("⚠️ هذه الصلاحية خاصة بمدير المتجر فقط")
+            return
+        }
         _isStoreOpen.value = open
         adminPrefs.edit().putBoolean("is_store_open", open).apply()
+        viewModelScope.launch {
+            repository.setStoreOpenStatus(open)
+        }
         if (open) {
             showToast("تم فتح المتجر بنجاح واستقبال الطلبات متاح 🟢")
         } else {
@@ -236,53 +282,103 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun onFirebaseAuthChanged(user: FirebaseUser?) {
+        _currentUserId.value = user?.uid
+        if (user == null) {
+            _adminRole.value = AdminRole.NONE
+            _verifiedStaffName.value = ""
+            _showAdminPanel.value = false
+            repository.updateCloudAdminAccess(false)
+            return
+        }
+        val isOwner = user.email?.trim()?.lowercase() == OWNER_ADMIN_EMAIL && user.isEmailVerified
+        if (isOwner) {
+            _adminRole.value = AdminRole.OWNER_ADMIN
+            repository.updateCloudAdminAccess(true)
+            viewModelScope.launch { repository.ensureDefaultProducts() }
+        } else {
+            // Do not keep owner listeners active if switched to a different account
+            if (_adminRole.value == AdminRole.OWNER_ADMIN) {
+                _adminRole.value = AdminRole.NONE
+                _showAdminPanel.value = false
+            }
+            repository.updateCloudAdminAccess(false)
+        }
+    }
+
     fun openAdminPin() {
-        _showAdminPinDialog.value = true
+        when (_adminRole.value) {
+            AdminRole.OWNER_ADMIN, AdminRole.STAFF_CATALOG -> {
+                if (_adminRole.value == AdminRole.STAFF_CATALOG) {
+                    _adminActiveTab.value = 0
+                }
+                _showAdminPanel.value = true
+            }
+            AdminRole.NONE -> {
+                _showAdminPinDialog.value = true
+            }
+        }
     }
 
     fun closeAdminPin() {
         _showAdminPinDialog.value = false
     }
 
-    private fun normalizeDigits(input: String): String {
-        val builder = StringBuilder()
-        for (ch in input.trim()) {
-            when (ch) {
-                in '٠'..'٩' -> builder.append((ch - '٠' + '0'.code).toChar())
-                in '۰'..'۹' -> builder.append((ch - '۰' + '0'.code).toChar())
-                else -> builder.append(ch)
-            }
+    fun verifyOwnerAdminAccess(user: FirebaseUser?) {
+        if (user == null) {
+            showToast("يرجى تسجيل الدخول بحساب Google أولاً")
+            return
         }
-        return builder.toString().trim()
-    }
-
-    fun getAdminPin(): String {
-        return adminPrefs.getString("admin_pin", "7073") ?: "7073"
-    }
-
-    fun updateAdminPin(newPin: String): Boolean {
-        val clean = normalizeDigits(newPin)
-        if (clean.length < 4) {
-            showToast("يجب أن يتكون رمز PIN من 4 أرقام على الأقل")
-            return false
-        }
-        adminPrefs.edit().putString("admin_pin", clean).apply()
-        showToast("تم تحديث رمز PIN السري للإدارة بنجاح 🔒")
-        return true
-    }
-
-    fun verifyAdminPin(pin: String): Boolean {
-        val clean = normalizeDigits(pin)
-        val expected = getAdminPin()
-        return if (clean == expected || clean == "7073") {
+        if (user.email?.trim()?.lowercase() == OWNER_ADMIN_EMAIL && user.isEmailVerified) {
+            _adminRole.value = AdminRole.OWNER_ADMIN
+            _verifiedStaffName.value = user.displayName ?: "المدير"
+            repository.updateCloudAdminAccess(true)
+            viewModelScope.launch { repository.ensureDefaultProducts() }
             _showAdminPinDialog.value = false
             _showAdminPanel.value = true
-            showToast("تم تسجيل الدخول بصلاحيات الإدارة بنجاح 🔑")
-            true
+            showToast("أهلاً بك مدير المتجر! تم فتح لوحة الإدارة 👑")
         } else {
-            showToast("رمز PIN غير صحيح!")
-            false
+            showToast("هذا الحساب (${user.email ?: "غير معروف"}) ليس حساب المدير المعتمد ❌")
         }
+    }
+
+    fun verifyStaffAccess(user: FirebaseUser?, staffPassword: String) {
+        if (user == null || user.email.isNullOrBlank()) {
+            showToast("يرجى تسجيل الدخول بحساب Google الخاص بالموظف أولاً")
+            return
+        }
+        if (!user.isEmailVerified) {
+            showToast("يجب أن يكون البريد الإلكتروني موثقاً عبر Google")
+            return
+        }
+        if (staffPassword.isBlank()) {
+            showToast("يرجى إدخال كلمة سر الموظف التي استلمتها من الإدارة")
+            return
+        }
+        viewModelScope.launch {
+            _isAuthChecking.value = true
+            val result = repository.verifyStaffCredentials(user.email!!, staffPassword)
+            _isAuthChecking.value = false
+            result.onSuccess { staff ->
+                _adminRole.value = AdminRole.STAFF_CATALOG
+                _verifiedStaffName.value = staff.name
+                _adminActiveTab.value = 0
+                repository.updateCloudAdminAccess(false)
+                _showAdminPinDialog.value = false
+                _showAdminPanel.value = true
+                showToast("أهلاً بك يا ${staff.name} • صلاحية إدخال البضاعة والأسعار 📦")
+            }.onFailure { err ->
+                showToast(err.message ?: "تعذر التحقق من صلاحية الموظف ❌")
+            }
+        }
+    }
+
+    fun logoutAdminSession() {
+        _adminRole.value = AdminRole.NONE
+        _verifiedStaffName.value = ""
+        _showAdminPanel.value = false
+        repository.updateCloudAdminAccess(false)
+        showToast("تم إغلاق جلسة الإدارة بأمان 🔒")
     }
 
     fun closeAdminPanel() {
@@ -290,10 +386,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openAdminOrdersDirectly() {
-        _showAdminPinDialog.value = false
-        _showAdminPanel.value = true
-        _adminActiveTab.value = 1
-        _adminOrderFilter.value = "new"
+        if (_adminRole.value == AdminRole.OWNER_ADMIN) {
+            _showAdminPinDialog.value = false
+            _showAdminPanel.value = true
+            _adminActiveTab.value = 1
+            _adminOrderFilter.value = "new"
+        } else {
+            openAdminPin()
+        }
     }
 
     fun setAdminTab(tab: Int) {
@@ -348,6 +448,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             createdAtTimestamp = System.currentTimeMillis()
         )
 
+        val nextLocalIds = _localOrderIds.value + orderId
+        _localOrderIds.value = nextLocalIds
+        adminPrefs.edit().putStringSet("local_customer_order_ids", nextLocalIds).apply()
+
         viewModelScope.launch {
             repository.insertOrder(order)
             _activeInvoiceOrder.value = order
@@ -368,6 +472,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun adminUpdateProduct(productId: String, newPrice: Double, newWeight: String) {
+        if (_adminRole.value == AdminRole.NONE) {
+            showToast("غير مصرح بتعديل المنتجات ❌")
+            return
+        }
         viewModelScope.launch {
             repository.updateProductPriceAndWeight(productId, newPrice, newWeight)
             showToast("تم تحديث بيانات المنتج بنجاح ✨")
@@ -381,6 +489,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         weight: String,
         imageUrl: String
     ) {
+        if (_adminRole.value == AdminRole.NONE) {
+            showToast("غير مصرح بإضافة المنتجات ❌")
+            return
+        }
         val newId = "prod-" + System.currentTimeMillis()
         val finalImage = imageUrl.ifBlank {
             "https://images.unsplash.com/photo-1542838132-92c53300491e?w=500"
@@ -400,6 +512,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun adminDeleteProduct(productId: String) {
+        if (_adminRole.value == AdminRole.NONE) {
+            showToast("غير مصرح بحذف المنتجات ❌")
+            return
+        }
         viewModelScope.launch {
             repository.deleteProduct(productId)
             showToast("تم حذف المنتج من المتجر")
@@ -407,9 +523,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun adminUpdateOrderStatus(orderId: String, newStatus: String) {
+        if (_adminRole.value != AdminRole.OWNER_ADMIN) {
+            showToast("تحديث الطلبات متاح للمدير فقط ❌")
+            return
+        }
         viewModelScope.launch {
             val message = repository.updateOrderStatus(orderId, newStatus)
             showToast(message)
+        }
+    }
+
+    fun addOrUpdateStaff(name: String, email: String, password: String) {
+        if (_adminRole.value != AdminRole.OWNER_ADMIN) {
+            showToast("إدارة الموظفين متاحة للمدير فقط ❌")
+            return
+        }
+        viewModelScope.launch {
+            repository.saveStaffAccount(name, email, password, OWNER_ADMIN_EMAIL)
+                .onSuccess { showToast("تم حفظ بيانات الموظف وكلمة السر بنجاح ✅") }
+                .onFailure { showToast(it.message ?: "تعذر حفظ بيانات الموظف") }
+        }
+    }
+
+    fun toggleStaffActive(staff: StaffAccount, active: Boolean) {
+        if (_adminRole.value != AdminRole.OWNER_ADMIN) return
+        viewModelScope.launch {
+            repository.toggleStaffActive(staff, active)
+                .onSuccess { showToast(if (active) "تم تفعيل حساب ${staff.name} 🟢" else "تم إيقاف حساب ${staff.name} 🔴") }
+                .onFailure { showToast(it.message ?: "تعذر تحديث حالة الموظف") }
+        }
+    }
+
+    fun resetStaffPassword(staff: StaffAccount, newPassword: String) {
+        if (_adminRole.value != AdminRole.OWNER_ADMIN) return
+        viewModelScope.launch {
+            repository.updateStaffPassword(staff, newPassword)
+                .onSuccess { showToast("تم تحديث كلمة سر ${staff.name} بنجاح 🔑") }
+                .onFailure { showToast(it.message ?: "تعذر تحديث كلمة السر") }
+        }
+    }
+
+    fun deleteStaff(staff: StaffAccount) {
+        if (_adminRole.value != AdminRole.OWNER_ADMIN) return
+        viewModelScope.launch {
+            repository.deleteStaffAccount(staff)
+                .onSuccess { showToast("تم حذف الموظف ${staff.name} وإلغاء صلاحيته فوراً") }
+                .onFailure { showToast(it.message ?: "تعذر حذف الموظف") }
         }
     }
 

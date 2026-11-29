@@ -1067,12 +1067,12 @@
             <span>🛒 هايبر الحياة - مدينة بدر | خدمة التوصيل: <strong>01002047073</strong></span>
             <span>فرع الياسمين & فرع القرنفل</span>
         </div>
-        <div style="display: flex; gap: 8px; align-items: center;">
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <button class="top-bar-btn" onclick="openMyOrdersModal()">
                 <i class="fa-solid fa-receipt"></i> فواتيري السابقة
             </button>
-            <button class="top-bar-btn" onclick="openAdminPinModal()">
-                <i class="fa-solid fa-key"></i> لوحة الإدارة (الأدمن)
+            <button id="top-admin-btn" class="top-bar-btn" onclick="openAdminAuthOrPanel()">
+                <i class="fa-solid fa-lock"></i> <span id="top-admin-btn-label">بوابة الإدارة</span>
             </button>
             <a href="./hyper_alhayat.apk" onclick="return handleApkDownload(event)" class="top-bar-btn btn-apk">
                 <i class="fa-brands fa-android"></i> تحميل تطبيق الأندرويد (APK)
@@ -1274,7 +1274,7 @@
     <div id="invoice-modal" class="modal-overlay">
         <div class="modal-box">
             <div class="modal-header">
-                <h3>فاتورة الشراء #${activeInvoice?.id || ''} 🧾</h3>
+                <h3 id="invoice-modal-title">فاتورة الشراء 🧾</h3>
                 <button class="btn-close" onclick="closeInvoiceModal()">&times;</button>
             </div>
             <div class="modal-body" id="invoice-modal-body">
@@ -1296,19 +1296,69 @@
         </div>
     </div>
 
-    <!-- Admin PIN Modal -->
-    <div id="admin-pin-modal" class="modal-overlay">
-        <div class="modal-box" style="max-width: 380px;">
+    <!-- Admin & Staff Auth Modal -->
+    <div id="admin-auth-modal" class="modal-overlay">
+        <div class="modal-box" style="max-width: 440px;">
             <div class="modal-header">
-                <h3>دخول لوحة الإدارة 🔒</h3>
-                <button class="btn-close" onclick="closeAdminPinModal()">&times;</button>
+                <h3>بوابة دخول الإدارة والموظفين 🔐</h3>
+                <button class="btn-close" onclick="closeAdminAuthModal()">&times;</button>
             </div>
-            <div class="modal-body" style="text-align: center;">
-                <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">أدخل رمز PIN السري للإدارة للوصول للطلبات والتحكم:</p>
-                <input type="password" id="admin-pin-input" class="form-input" style="text-align: center; font-size: 22px; letter-spacing: 6px; font-weight: bold;" placeholder="••••" maxlength="6">
-                <button class="btn-primary" style="margin-top: 14px;" onclick="verifyAdminPin()">
-                    <i class="fa-solid fa-unlock-keyhole"></i> تأكيد ودخول
-                </button>
+            <div class="modal-body">
+                <div class="admin-tabs" style="margin-bottom: 14px;">
+                    <button class="admin-tab active" id="auth-tab-owner" onclick="switchAuthRoleTab('owner')">
+                        <i class="fa-solid fa-crown"></i> دخول المدير
+                    </button>
+                    <button class="admin-tab" id="auth-tab-staff" onclick="switchAuthRoleTab('staff')">
+                        <i class="fa-solid fa-boxes-stacked"></i> موظف البضاعة والأسعار
+                    </button>
+                </div>
+
+                <!-- Current Google Session Card -->
+                <div id="auth-session-card" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                    <div style="font-size: 12px; min-width: 0;">
+                        <div style="color: var(--text-secondary); font-size: 11px;">الحساب المتصل حالياً:</div>
+                        <strong id="auth-current-email" style="color: var(--brand-dark); word-break: break-all;">غير مسجل بعد</strong>
+                    </div>
+                    <button id="auth-signout-btn" type="button" onclick="signOutFirebaseWeb()" style="display: none; background: #fee2e2; color: #b91c1c; border: none; padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer; flex-shrink: 0;">
+                        تسجيل خروج
+                    </button>
+                </div>
+
+                <!-- Owner Login Section -->
+                <div id="auth-owner-section">
+                    <p style="font-size: 12.5px; color: var(--text-secondary); line-height: 1.6; margin-bottom: 14px; text-align: center;">
+                        مخصص لصاحب المتجر فقط لقراءة جميع الطلبات، إدارة الأسعار، التقارير، وإضافة الموظفين.
+                    </p>
+                    <button type="button" class="btn-primary btn-success" onclick="signInOwnerWithGoogle()">
+                        <i class="fa-brands fa-google"></i> تسجيل الدخول بحساب Google للمدير 👑
+                    </button>
+                </div>
+
+                <!-- Staff Login Section -->
+                <div id="auth-staff-section" style="display: none;">
+                    <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 12px;">
+                        أدخل البريد الإلكتروني وكلمة السر التي استلمتها من مالك المتجر للدخول إلى قسم البضاعة والأسعار فقط:
+                    </p>
+                    <form onsubmit="handleStaffEmailLogin(event)">
+                        <div class="form-group">
+                            <label>البريد الإلكتروني للموظف</label>
+                            <input type="email" id="staff-login-email" class="form-input" placeholder="employee@gmail.com" required>
+                        </div>
+                        <div class="form-group">
+                            <label>كلمة السر</label>
+                            <input type="password" id="staff-login-password" class="form-input" placeholder="••••••••" required>
+                        </div>
+                        <button type="submit" id="staff-email-login-btn" class="btn-primary" style="background: var(--brand-dark);">
+                            <i class="fa-solid fa-right-to-bracket"></i> دخول بالإيميل وكلمة السر 📦
+                        </button>
+                    </form>
+
+                    <div style="text-align: center; margin: 12px 0; font-size: 11px; color: var(--text-secondary);">— أو —</div>
+
+                    <button type="button" class="btn-primary" style="background: #f1f5f9; color: var(--brand-dark); border: 1px solid #cbd5e1;" onclick="signInStaffWithGoogle()">
+                        <i class="fa-brands fa-google" style="color: var(--brand-red);"></i> الدخول بحساب Google المعتمد + كلمة سر الإدارة
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -1317,18 +1367,28 @@
     <div id="admin-panel-modal" class="modal-overlay">
         <div class="modal-box wide">
             <div class="modal-header">
-                <div>
+                <div style="flex: 1; min-width: 0;">
                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                        <h3 style="color: var(--brand-red);">لوحة تحكم وإدارة هايبر الحياة ⚡</h3>
+                        <h3 id="admin-panel-title" style="color: var(--brand-red);">لوحة تحكم وإدارة هايبر الحياة 👑</h3>
                         <span id="admin-cloud-sync-badge" style="font-size: 11px; background: #fef9c3; color: #854d0e; border: 1px solid #fde047; padding: 2px 8px; border-radius: 999px; font-weight: bold;">جارٍ الاتصال بالسحابة... ⏳</span>
                     </div>
-                    <small style="color: var(--text-secondary);">استقبال الطلبات، الأسعار، الفواتير، وتقارير المبيعات</small>
+                    <small id="admin-panel-subtitle" style="color: var(--text-secondary);">استقبال الطلبات، الأسعار، الفواتير، الموظفين، وتقارير المبيعات</small>
                 </div>
-                <button class="btn-close" onclick="closeAdminPanelModal()">&times;</button>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button type="button" onclick="logoutAdminWeb()" style="background: #fee2e2; color: #b91c1c; border: none; padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;">
+                        <i class="fa-solid fa-right-from-bracket"></i> خروج
+                    </button>
+                    <button class="btn-close" onclick="closeAdminPanelModal()">&times;</button>
+                </div>
             </div>
             <div class="modal-body">
-                
-                <!-- Store Open / Close Switch Card -->
+
+                <!-- Staff Least-Privilege Notice -->
+                <div id="staff-scope-banner" style="display: none; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; padding: 10px 14px; border-radius: 12px; font-size: 12px; font-weight: bold; margin-bottom: 14px;">
+                    <i class="fa-solid fa-shield-halved"></i> صلاحية موظف إدخال البيانات: يمكنك إضافة المنتجات وتعديل الأسعار والمخزون فقط 🔒
+                </div>
+
+                <!-- Store Open / Close Switch Card (Owner ONLY) -->
                 <div style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 10px 14px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;" id="admin-store-toggle-box">
                     <div>
                         <strong id="admin-store-status-text" style="color: #166534; font-size: 13px;">المحل مفتوح لاستقبال الطلبات 🟢</strong>
@@ -1340,7 +1400,7 @@
                 </div>
 
                 <!-- Admin Tabs -->
-                <div class="admin-tabs">
+                <div class="admin-tabs" id="admin-tabs-bar">
                     <button class="admin-tab active" id="tab-btn-orders" onclick="switchAdminTab('orders')">
                         <i class="fa-solid fa-receipt"></i> طلبات الفواتير (<span id="admin-orders-count">0</span>)
                     </button>
@@ -1348,11 +1408,14 @@
                         <i class="fa-solid fa-boxes-stacked"></i> المنتجات والمخزون (<span id="admin-products-count">0</span>)
                     </button>
                     <button class="admin-tab" id="tab-btn-reports" onclick="switchAdminTab('reports')">
-                        <i class="fa-solid fa-chart-line"></i> تقارير الأرباح والمبيعات
+                        <i class="fa-solid fa-chart-line"></i> تقارير الأرباح
+                    </button>
+                    <button class="admin-tab" id="tab-btn-settings" onclick="switchAdminTab('settings')">
+                        <i class="fa-solid fa-gear"></i> الإعدادات والموظفون
                     </button>
                 </div>
 
-                <!-- Tab 1: Orders -->
+                <!-- Tab 1: Orders (Owner ONLY) -->
                 <div id="admin-tab-orders-content">
                     <div style="display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px;">
                         <button class="cat-chip active" onclick="filterAdminOrders('all', this)">كل الطلبات</button>
@@ -1367,7 +1430,7 @@
                     </div>
                 </div>
 
-                <!-- Tab 2: Products & Inventory -->
+                <!-- Tab 2: Products & Inventory (Owner + Staff) -->
                 <div id="admin-tab-products-content" style="display: none;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
                         <div>
@@ -1392,9 +1455,55 @@
                     </div>
                 </div>
 
-                <!-- Tab 3: Reports -->
+                <!-- Tab 3: Reports (Owner ONLY) -->
                 <div id="admin-tab-reports-content" style="display: none;">
                     <div id="admin-reports-view">
+                        <!-- Rendered by JS -->
+                    </div>
+                </div>
+
+                <!-- Tab 4: Settings & Staff Management (Owner ONLY) -->
+                <div id="admin-tab-settings-content" style="display: none;">
+                    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 14px; margin-bottom: 14px;">
+                        <div style="font-weight: 900; font-size: 14px; color: #166534; margin-bottom: 4px;">
+                            <i class="fa-solid fa-crown"></i> حساب مالك المتجر الرئيسي
+                        </div>
+                        <div style="font-size: 12.5px; font-weight: bold; color: #15803d;">allaashr.aa@gmail.com</div>
+                        <small style="color: #166534; font-size: 11px;">تم إغلاق قراءة الطلبات عن العملاء والموظفين، وحصرها في حساب المدير فقط 🔒</small>
+                    </div>
+
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; margin-bottom: 16px;">
+                        <h4 style="font-size: 14px; font-weight: 900; margin-bottom: 4px; color: var(--brand-dark);">
+                            <i class="fa-solid fa-user-plus" style="color: var(--brand-green);"></i> إضافة موظف إدخال بضاعة وأسعار
+                        </h4>
+                        <p style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 12px;">
+                            أضف البريد الإلكتروني للموظف وحدد كلمة السر الخاصة به. سيتمكن من الدخول لتعديل المنتجات والأسعار فقط دون رؤية الطلبات أو التقارير.
+                        </p>
+                        <form onsubmit="handleAddStaffSubmit(event)" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end;">
+                            <div>
+                                <label style="display: block; font-size: 11.5px; font-weight: bold; margin-bottom: 4px;">اسم الموظف *</label>
+                                <input type="text" id="new-staff-name" class="form-input" placeholder="مثال: أحمد محمد" required>
+                            </div>
+                            <div>
+                                <label style="display: block; font-size: 11.5px; font-weight: bold; margin-bottom: 4px;">البريد الإلكتروني *</label>
+                                <input type="email" id="new-staff-email" class="form-input" placeholder="worker@gmail.com" required>
+                            </div>
+                            <div>
+                                <label style="display: block; font-size: 11.5px; font-weight: bold; margin-bottom: 4px;">كلمة السر للموظف *</label>
+                                <input type="password" id="new-staff-password" class="form-input" placeholder="6 أحرف أو أكثر" minlength="4" required>
+                            </div>
+                            <div>
+                                <button type="submit" id="add-staff-submit-btn" class="btn-primary btn-success" style="padding: 10px 14px;">
+                                    <i class="fa-solid fa-check"></i> حفظ الموظف
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <h4 style="font-size: 14px; font-weight: 900;">قائمة الموظفين المسجلين (<span id="admin-staff-count">0</span>)</h4>
+                    </div>
+                    <div id="admin-staff-list">
                         <!-- Rendered by JS -->
                     </div>
                 </div>
@@ -1501,22 +1610,38 @@
             query,
             orderBy
         } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            signInWithPopup,
+            signInWithEmailAndPassword,
+            createUserWithEmailAndPassword,
+            signOut,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 
         const FIRESTORE_DATABASE_ID = "ai-studio-android-codetoap-5fbcd225-09a3-491a-802d-6064f098f7c0";
 
         try {
             const firebaseConfig = {
                 apiKey: "AIzaSyDts8ayXJkf1hL4-Q43iuBj639y4f972-w",
+                authDomain: "gen-lang-client-0361537594.firebaseapp.com",
                 projectId: "gen-lang-client-0361537594"
             };
             const app = initializeApp(firebaseConfig);
             const rawDb = getFirestore(app, FIRESTORE_DATABASE_ID);
+            const mainAuth = getAuth(app);
+
+            // Secondary Firebase app instance used ONLY to provision staff Auth accounts without logging the Owner out
+            const staffCreatorApp = initializeApp(firebaseConfig, "StaffCreator");
+            const staffCreatorAuth = getAuth(staffCreatorApp);
 
             window.firestoreRaw = {
                 db: rawDb,
                 doc,
                 getDoc,
                 setDoc,
+                updateDoc,
                 runTransaction
             };
 
@@ -1564,7 +1689,52 @@
                     };
                 }
             };
-            console.log("Firebase named database initialized:", FIRESTORE_DATABASE_ID);
+
+            window.firebaseAuthBridge = {
+                getCurrentUser: () => mainAuth.currentUser,
+                signInWithGoogle: async () => {
+                    const provider = new GoogleAuthProvider();
+                    provider.setCustomParameters({ prompt: 'select_account' });
+                    const res = await signInWithPopup(mainAuth, provider);
+                    return res.user;
+                },
+                signInWithEmailPassword: async (email, password) => {
+                    const res = await signInWithEmailAndPassword(mainAuth, email, password);
+                    return res.user;
+                },
+                provisionStaffAuthAccount: async (email, password) => {
+                    try {
+                        const cred = await createUserWithEmailAndPassword(staffCreatorAuth, email, password);
+                        const uid = cred.user ? cred.user.uid : '';
+                        await signOut(staffCreatorAuth);
+                        return { ok: true, uid };
+                    } catch (err) {
+                        try { await signOut(staffCreatorAuth); } catch (_) {}
+                        return { ok: false, code: err && err.code ? err.code : 'unknown', message: err && err.message ? err.message : String(err) };
+                    }
+                },
+                signOutUser: () => signOut(mainAuth)
+            };
+
+            window.generateStaffSalt = () => {
+                const arr = new Uint8Array(16);
+                crypto.getRandomValues(arr);
+                return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+            };
+
+            window.hashStaffPassword = async (salt, password) => {
+                const data = new TextEncoder().encode(`${salt}:${password}`);
+                const buf = await crypto.subtle.digest('SHA-256', data);
+                return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+            };
+
+            onAuthStateChanged(mainAuth, (user) => {
+                if (typeof window.onFirebaseAuthStateChanged === 'function') {
+                    window.onFirebaseAuthStateChanged(user);
+                }
+            });
+
+            console.log("Firebase Auth + named database initialized:", FIRESTORE_DATABASE_ID);
             if (typeof window.onFirebaseReady === 'function') {
                 window.onFirebaseReady(window.firestoreDb);
             }
@@ -1609,6 +1779,27 @@
             { id: "cleaning", title: "منظفات", emoji: "🧹" }
         ];
 
+        const OWNER_ADMIN_EMAIL = "allaashr.aa@gmail.com";
+
+        // Security & Sanitization Helpers
+        function escapeHtml(val) {
+            return String(val === null || val === undefined ? '' : val)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function safeUrl(url, fallback = 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500') {
+            const raw = String(url || '').trim();
+            if (!raw) return fallback;
+            if (/^https?:\/\//i.test(raw) || raw.startsWith('./')) {
+                return escapeHtml(raw);
+            }
+            return fallback;
+        }
+
         // State Variables
         let products = [...DEFAULT_PRODUCTS];
         let deletedProductIds = [];
@@ -1618,6 +1809,12 @@
         let searchQuery = "";
         let isStoreOpen = true;
         let adminOrders = [];
+        let staffAccountsList = [];
+        let currentAuthUser = null;
+        let currentAdminRole = null; // null | 'owner' | 'staff'
+        let currentStaffProfile = null;
+        let ordersUnsubscribe = null;
+        let staffUnsubscribe = null;
         let currentAdminFilter = "all";
         let currentAdminStockFilter = "all";
         let activeInvoice = null;
@@ -1683,9 +1880,10 @@
         function startFirebaseSync() {
             if (!firestoreDb || firebaseListenersStarted) return;
             firebaseListenersStarted = true;
+            // Public listeners ONLY (products & store open/closed status).
+            // Orders & staff listeners start ONLY after Owner Admin authenticates.
             listenToProducts();
             listenToStoreStatus();
-            listenToLiveOrders();
         }
 
         window.onFirebaseReady = function(db) {
@@ -1697,6 +1895,29 @@
         window.onFirebaseError = function(err) {
             updateCloudSyncBadge('error', 'تعذر الاتصال بالسحابة 🔴');
             console.warn("Firebase error callback:", err);
+        };
+
+        window.onFirebaseAuthStateChanged = async function(user) {
+            currentAuthUser = user || null;
+            updateAuthModalSessionUI();
+            if (!user) {
+                stopOwnerListeners();
+                currentAdminRole = null;
+                currentStaffProfile = null;
+                updateTopAdminButtonUI();
+                return;
+            }
+            const email = (user.email || '').trim().toLowerCase();
+            if (email === OWNER_ADMIN_EMAIL && user.emailVerified) {
+                currentAdminRole = 'owner';
+                currentStaffProfile = null;
+                listenToLiveOrders();
+                listenToStaffAccounts();
+            } else if (currentAdminRole === 'owner') {
+                stopOwnerListeners();
+                currentAdminRole = null;
+            }
+            updateTopAdminButtonUI();
         };
 
         // Initialize App
@@ -1714,6 +1935,10 @@
                 startFirebaseSync();
             } else {
                 listenToStoreStatus();
+            }
+            if (window.firebaseAuthBridge) {
+                const existingUser = window.firebaseAuthBridge.getCurrentUser();
+                if (existingUser) window.onFirebaseAuthStateChanged(existingUser);
             }
         });
 
@@ -1886,15 +2111,21 @@
                 const savings = (p.originalPrice > p.price) ? (p.originalPrice - p.price) : 0;
                 const badgeText = p.dealBadge ? p.dealBadge : (savings > 0 ? `وفر ${Math.round(savings)} ج.م ⚡` : 'عرض خاص 🔥');
 
+                const safeName = escapeHtml(p.name);
+                const safeWeight = escapeHtml(p.weight);
+                const safeBadge = escapeHtml(badgeText);
+                const safeImg = safeUrl(p.imageUrl);
+                const safeId = escapeHtml(p.id);
+
                 return `
                     <div class="product-card" style="${isOutOfStock ? 'opacity: 0.78;' : ''}">
                         <div class="product-img-box">
-                            <img src="${p.imageUrl}" alt="${p.name}" loading="lazy">
-                            <span class="product-weight-tag">${p.weight}</span>
-                            ${hasDiscount ? `<span class="product-deal-tag">${badgeText}</span>` : ''}
+                            <img src="${safeImg}" alt="${safeName}" loading="lazy">
+                            <span class="product-weight-tag">${safeWeight}</span>
+                            ${hasDiscount ? `<span class="product-deal-tag">${safeBadge}</span>` : ''}
                             ${isOutOfStock ? `<div class="product-out-overlay">نفذت الكمية ❌</div>` : (isLowStock ? `<span class="product-stock-tag">متبقي ${stock} فقط 🔥</span>` : '')}
                         </div>
-                        <div class="product-name" title="${p.name}">${p.name}</div>
+                        <div class="product-name" title="${safeName}">${safeName}</div>
                         <div class="product-footer">
                             <div class="product-pricing">
                                 ${hasDiscount && p.originalPrice > p.price ? `<span class="old-price">${p.originalPrice.toFixed(0)} ج.م</span>` : ''}
@@ -1907,12 +2138,12 @@
                                     </button>
                                 ` : (inCartQty > 0 ? `
                                     <div class="qty-controls">
-                                        <button class="btn-qty" onclick="updateCartQty('${p.id}', -1)">-</button>
+                                        <button class="btn-qty" onclick="updateCartQty('${safeId}', -1)">-</button>
                                         <span class="qty-count">${inCartQty}</span>
-                                        <button class="btn-qty plus" onclick="updateCartQty('${p.id}', 1)">+</button>
+                                        <button class="btn-qty plus" onclick="updateCartQty('${safeId}', 1)">+</button>
                                     </div>
                                 ` : `
-                                    <button class="btn-add-initial" onclick="addToCart('${p.id}')" title="أضف للسلة">
+                                    <button class="btn-add-initial" onclick="addToCart('${safeId}')" title="أضف للسلة">
                                         <i class="fa-solid fa-plus"></i>
                                     </button>
                                 `)}
@@ -1955,6 +2186,11 @@
             const pctOff = hasOldPrice ? Math.round((savings / p.originalPrice) * 100) : 0;
             const badgeText = p.dealBadge ? p.dealBadge : (savings > 0 ? `وفر ${Math.round(savings)} ج.م ⚡` : 'عرض خاص 🔥');
             const inCartQty = cart[p.id] ? cart[p.id].quantity : 0;
+            const safeName = escapeHtml(p.name);
+            const safeWeight = escapeHtml(p.weight);
+            const safeBadge = escapeHtml(badgeText);
+            const safeImg = safeUrl(p.imageUrl);
+            const safeId = escapeHtml(p.id);
 
             box.innerHTML = `
                 <div class="deals-ad-header">
@@ -1969,21 +2205,21 @@
                     </div>
                 </div>
 
-                <div class="deal-slide-card" key="${p.id}">
+                <div class="deal-slide-card" key="${safeId}">
                     <div class="deal-img-wrap">
-                        <img src="${p.imageUrl}" alt="${p.name}">
+                        <img src="${safeImg}" alt="${safeName}">
                         ${pctOff > 0 ? `<span class="deal-discount-tag">خصم ${pctOff}%</span>` : '<span class="deal-discount-tag">عرض 🔥</span>'}
                     </div>
                     <div class="deal-body">
-                        <span class="deal-badge-row">${badgeText}</span>
-                        <div class="deal-title" title="${p.name}">${p.name}</div>
-                        <div class="deal-weight">${p.weight}</div>
+                        <span class="deal-badge-row">${safeBadge}</span>
+                        <div class="deal-title" title="${safeName}">${safeName}</div>
+                        <div class="deal-weight">${safeWeight}</div>
                         <div class="deal-bottom-row">
                             <div class="deal-price-row">
                                 <span class="deal-new-price">${p.price.toFixed(1)} ج.م</span>
                                 ${hasOldPrice ? `<span class="deal-old-price">${p.originalPrice.toFixed(0)} ج.م</span>` : ''}
                             </div>
-                            <button class="deal-add-btn" onclick="addToCart('${p.id}')">
+                            <button class="deal-add-btn" onclick="addToCart('${safeId}')">
                                 <i class="fa-solid fa-cart-plus"></i>
                                 <span>${inCartQty > 0 ? `في السلة (${inCartQty}) +` : 'أضف للطلب'}</span>
                             </button>
@@ -2160,20 +2396,20 @@
                     ${items.map(item => `
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f1f5f9;">
                             <div style="display: flex; align-items: center; gap: 10px;">
-                                <img src="${item.product.imageUrl}" style="width: 44px; height: 44px; border-radius: 8px; object-fit: cover;">
+                                <img src="${safeUrl(item.product.imageUrl)}" style="width: 44px; height: 44px; border-radius: 8px; object-fit: cover;">
                                 <div>
-                                    <div style="font-size: 13px; font-weight: bold;">${item.product.name}</div>
-                                    <small style="color: var(--text-secondary);">${item.product.weight} • ${item.product.price.toFixed(2)} ج.م</small>
+                                    <div style="font-size: 13px; font-weight: bold;">${escapeHtml(item.product.name)}</div>
+                                    <small style="color: var(--text-secondary);">${escapeHtml(item.product.weight)} • ${item.product.price.toFixed(2)} ج.م</small>
                                 </div>
                             </div>
                             <div style="display: flex; align-items: center; gap: 8px;">
                                 <div class="qty-controls">
-                                    <button class="btn-qty" onclick="updateCartQty('${item.product.id}', -1)">-</button>
+                                    <button class="btn-qty" onclick="updateCartQty('${escapeHtml(item.product.id)}', -1)">-</button>
                                     <span class="qty-count">${item.quantity}</span>
-                                    <button class="btn-qty plus" onclick="updateCartQty('${item.product.id}', 1)">+</button>
+                                    <button class="btn-qty plus" onclick="updateCartQty('${escapeHtml(item.product.id)}', 1)">+</button>
                                 </div>
                                 <strong style="font-size: 13px; min-width: 60px; text-align: left;">${(item.product.price * item.quantity).toFixed(2)} ج.م</strong>
-                                <button onclick="removeCartItem('${item.product.id}')" style="background: none; border: none; color: #ef4444; cursor: pointer; padding: 4px;">
+                                <button onclick="removeCartItem('${escapeHtml(item.product.id)}')" style="background: none; border: none; color: #ef4444; cursor: pointer; padding: 4px;">
                                     <i class="fa-regular fa-trash-can"></i>
                                 </button>
                             </div>
@@ -2261,34 +2497,50 @@
             }, { timeout: 8000 });
         }
 
-        // Deduct Inventory Stock Helper
+        // Deduct Inventory Stock Helper (touches ONLY stock, available, isAvailable per zero-trust rules)
         function deductStockForItems(items) {
             let anyChanged = false;
+            const aggregated = [];
             items.forEach(item => {
                 const prod = products.find(p => p.id === item.productId || p.name === item.name);
                 if (prod) {
+                    const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
                     const currentStock = getProductStock(prod);
-                    const newStock = Math.max(0, currentStock - (parseInt(item.quantity, 10) || 1));
+                    const newStock = Math.max(0, currentStock - qty);
                     prod.stock = newStock;
                     anyChanged = true;
-                    if (firestoreDb) {
-                        firestoreDb.collection("products").doc(prod.id).set({
-                            id: prod.id,
-                            name: prod.name,
-                            category: prod.category,
-                            price: prod.price,
-                            originalPrice: prod.originalPrice || 0,
-                            isFlashDeal: !!prod.isFlashDeal,
-                            flashDeal: !!prod.isFlashDeal,
-                            available: newStock > 0,
-                            dealBadge: prod.dealBadge || '',
-                            weight: prod.weight || '',
-                            stock: newStock,
-                            imageUrl: prod.imageUrl || ''
-                        }, { merge: true }).catch(e => console.warn(e));
-                    }
+                    aggregated.push({ prodId: prod.id, qty });
                 }
             });
+
+            if (aggregated.length > 0 && window.firestoreRaw && window.firestoreRaw.runTransaction) {
+                const { db, doc: fsDoc, runTransaction } = window.firestoreRaw;
+                runTransaction(db, async (tx) => {
+                    const snaps = [];
+                    for (const entry of aggregated) {
+                        const pRef = fsDoc(db, "products", String(entry.prodId));
+                        const pSnap = await tx.get(pRef);
+                        snaps.push({ ...entry, pRef, pSnap });
+                    }
+                    snaps.forEach(({ qty, pRef, pSnap }) => {
+                        if (pSnap.exists()) {
+                            const data = pSnap.data() || {};
+                            const cur = (typeof data.stock === 'number' && !isNaN(data.stock)) ? Math.floor(data.stock) : null;
+                            if (cur !== null) {
+                                const next = Math.max(0, cur - qty);
+                                if (next < cur) {
+                                    tx.update(pRef, {
+                                        stock: next,
+                                        available: next > 0,
+                                        isAvailable: next > 0
+                                    });
+                                }
+                            }
+                        }
+                    });
+                }).catch(e => console.warn("Cloud stock decrement skipped/failed:", e));
+            }
+
             if (anyChanged) {
                 saveProductsToStorage();
                 renderProducts();
@@ -2423,6 +2675,8 @@
         // Invoice Modal & Thermal Print
         function openInvoiceModal(order) {
             activeInvoice = order;
+            const titleEl = document.getElementById('invoice-modal-title');
+            if (titleEl) titleEl.textContent = `فاتورة الشراء #${order.id || ''} 🧾`;
             const body = document.getElementById('invoice-modal-body');
             const items = parseOrderItems(order);
             const dateStr = new Date(order.createdAtTimestamp).toLocaleString('ar-EG');
@@ -2435,31 +2689,31 @@
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                         <span>رقم الفاتورة:</span>
-                        <strong>#${order.id}</strong>
+                        <strong>#${escapeHtml(order.id)}</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                         <span>التاريخ:</span>
-                        <span>${dateStr}</span>
+                        <span>${escapeHtml(dateStr)}</span>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                         <span>العميل:</span>
-                        <span>${order.customerName}</span>
+                        <span>${escapeHtml(order.customerName)}</span>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                         <span>الهاتف:</span>
-                        <span>${order.customerPhone}</span>
+                        <span>${escapeHtml(order.customerPhone)}</span>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span>العنوان:</span>
-                        <span>${order.customerAddress}</span>
+                        <span>${escapeHtml(order.customerAddress)}</span>
                     </div>
                     <hr style="border: none; border-top: 1px dashed #cbd5e1; margin: 8px 0;">
                     
                     <div>
                         ${items.map(i => `
                             <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                                <span>• ${i.name} (${i.weight}) × ${i.quantity}</span>
-                                <strong>${(i.price * i.quantity).toFixed(2)} ج.م</strong>
+                                <span>• ${escapeHtml(i.name)} (${escapeHtml(i.weight)}) × ${Number(i.quantity) || 1}</span>
+                                <strong>${(Number(i.price) * (Number(i.quantity) || 1)).toFixed(2)} ج.م</strong>
                             </div>
                         `).join('')}
                     </div>
@@ -2467,15 +2721,15 @@
                     <hr style="border: none; border-top: 1px dashed #cbd5e1; margin: 8px 0;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                         <span>مجموع الأصناف:</span>
-                        <span>${order.subtotal.toFixed(2)} ج.م</span>
+                        <span>${Number(order.subtotal || 0).toFixed(2)} ج.م</span>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                         <span>التوصيل:</span>
-                        <span>${order.deliveryFee === 0 ? 'مجاناً' : order.deliveryFee.toFixed(2) + ' ج.م'}</span>
+                        <span>${Number(order.deliveryFee || 0) === 0 ? 'مجاناً' : Number(order.deliveryFee || 0).toFixed(2) + ' ج.م'}</span>
                     </div>
                     <div style="display: flex; justify-content: space-between; font-size: 16px; font-weight: 900; color: var(--brand-red); border-top: 1px solid #cbd5e1; padding-top: 6px;">
                         <span>الإجمالي الصافي:</span>
-                        <span>${order.grandTotal.toFixed(2)} ج.م</span>
+                        <span>${Number(order.grandTotal || 0).toFixed(2)} ج.م</span>
                     </div>
                 </div>
 
@@ -2490,6 +2744,16 @@
             `;
 
             document.getElementById('invoice-modal').classList.add('active');
+        }
+
+        function openInvoiceModalById(orderId) {
+            let history = [];
+            try {
+                const s = localStorage.getItem('hyper_my_orders');
+                if (s) history = JSON.parse(s);
+            } catch (e) {}
+            const order = history.find(x => x.id === orderId) || adminOrders.find(x => x.id === orderId);
+            if (order) openInvoiceModal(order);
         }
 
         function closeInvoiceModal() {
@@ -2515,11 +2779,11 @@
                     <div style="font-weight: bold;">هاتف: 01002047073</div>
                     <div>--------------------------------</div>
                     <div style="text-align: right;">
-                        <div>رقم الفاتورة: #${order.id}</div>
-                        <div>التاريخ: ${dateStr}</div>
-                        <div>العميل: ${order.customerName}</div>
-                        <div>الهاتف: ${order.customerPhone}</div>
-                        <div>العنوان: ${order.customerAddress}</div>
+                        <div>رقم الفاتورة: #${escapeHtml(order.id)}</div>
+                        <div>التاريخ: ${escapeHtml(dateStr)}</div>
+                        <div>العميل: ${escapeHtml(order.customerName)}</div>
+                        <div>الهاتف: ${escapeHtml(order.customerPhone)}</div>
+                        <div>العنوان: ${escapeHtml(order.customerAddress)}</div>
                         <div>الدفع: ${order.paymentMethod === 'card' ? 'بطاقة بنكية' : 'كاش عند الاستلام'}</div>
                     </div>
                     <div>--------------------------------</div>
@@ -2533,17 +2797,17 @@
                         <tbody>
                             ${items.map(i => `
                                 <tr>
-                                    <td>${i.name}<br><small>${i.quantity} × ${i.price.toFixed(1)}</small></td>
-                                    <td style="text-align: left; vertical-align: top;">${(i.price * i.quantity).toFixed(2)}</td>
+                                    <td>${escapeHtml(i.name)}<br><small>${Number(i.quantity) || 1} × ${Number(i.price || 0).toFixed(1)}</small></td>
+                                    <td style="text-align: left; vertical-align: top;">${(Number(i.price || 0) * (Number(i.quantity) || 1)).toFixed(2)}</td>
                                 </tr>
                             `).join('')}
                         </tbody>
                     </table>
                     <div>--------------------------------</div>
                     <div style="text-align: right;">
-                        <div>مجموع الأصناف: ${order.subtotal.toFixed(2)} ج.م</div>
-                        <div>خدمة التوصيل: ${order.deliveryFee === 0 ? 'مجاناً' : order.deliveryFee.toFixed(2) + ' ج.م'}</div>
-                        <div style="font-size: 13px; font-weight: bold; margin-top: 4px;">الإجمالي: ${order.grandTotal.toFixed(2)} ج.م</div>
+                        <div>مجموع الأصناف: ${Number(order.subtotal || 0).toFixed(2)} ج.م</div>
+                        <div>خدمة التوصيل: ${Number(order.deliveryFee || 0) === 0 ? 'مجاناً' : Number(order.deliveryFee || 0).toFixed(2) + ' ج.م'}</div>
+                        <div style="font-size: 13px; font-weight: bold; margin-top: 4px;">الإجمالي: ${Number(order.grandTotal || 0).toFixed(2)} ج.م</div>
                     </div>
                     <div>================================</div>
                     <div style="text-align: center; font-size: 10px; margin-top: 4px;">
@@ -2557,7 +2821,12 @@
             receiptDiv.style.display = 'none';
         }
 
-        // Customer Past Orders Modal & 1-Click Reorder
+        function printThermalReceiptById(orderId) {
+            const order = adminOrders.find(x => x.id === orderId);
+            if (order) printThermalReceipt(order);
+        }
+
+        // Customer Past Orders Modal (strictly local browser orders; never leaks other customers' orders)
         function openMyOrdersModal() {
             let history = [];
             try {
@@ -2575,7 +2844,7 @@
                 `;
             } else {
                 body.innerHTML = history.map(order => {
-                    const cloudOrder = adminOrders.find(x => x.id === order.id);
+                    const cloudOrder = currentAdminRole === 'owner' ? adminOrders.find(x => x.id === order.id) : null;
                     const effectiveStatus = cloudOrder ? cloudOrder.status : order.status;
                     const items = parseOrderItems(order);
                     const dateStr = new Date(order.createdAtTimestamp).toLocaleString('ar-EG');
@@ -2588,24 +2857,25 @@
                         : effectiveStatus === 'processing'
                         ? '<span style="font-size: 11px; background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 6px; font-weight: bold;">قيد التجهيز 🟡</span>'
                         : '<span style="font-size: 11px; background: #ecfdf5; color: #047857; padding: 2px 8px; border-radius: 6px; font-weight: bold;">طلب مسجل</span>';
+                    const safeId = escapeHtml(order.id);
                     return `
                         <div style="border: 1px solid var(--card-border); border-radius: 14px; padding: 12px; margin-bottom: 12px; background: white;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                <strong style="font-size: 14px;">فاتورة #${order.id}</strong>
+                                <strong style="font-size: 14px;">فاتورة #${safeId}</strong>
                                 ${statusBadge}
                             </div>
-                            <small style="color: var(--text-secondary); display: block; margin-bottom: 8px;">${dateStr}</small>
+                            <small style="color: var(--text-secondary); display: block; margin-bottom: 8px;">${escapeHtml(dateStr)}</small>
                             <div style="font-size: 12px; color: #475569; margin-bottom: 8px;">
-                                ${items.slice(0, 3).map(i => `• ${i.name} (${i.weight}) × ${i.quantity}`).join('<br>')}
+                                ${items.slice(0, 3).map(i => `• ${escapeHtml(i.name)} (${escapeHtml(i.weight)}) × ${Number(i.quantity) || 1}`).join('<br>')}
                                 ${items.length > 3 ? `<small style="color: #94a3b8;">+ ${items.length - 3} أصناف أخرى...</small>` : ''}
                             </div>
                             <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 8px;">
-                                <strong style="color: var(--brand-red); font-size: 15px;">${order.grandTotal.toFixed(2)} ج.م</strong>
+                                <strong style="color: var(--brand-red); font-size: 15px;">${Number(order.grandTotal || 0).toFixed(2)} ج.م</strong>
                                 <div style="display: flex; gap: 6px;">
-                                    <button onclick="reorderPreviousItems('${order.id}')" style="background: var(--brand-red); color: white; border: none; padding: 6px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;">
+                                    <button onclick="reorderPreviousItems('${safeId}')" style="background: var(--brand-red); color: white; border: none; padding: 6px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;">
                                         <i class="fa-solid fa-rotate-right"></i> إعادة طلب نفس المنتجات
                                     </button>
-                                    <button onclick="openInvoiceModal(${JSON.stringify(order).replace(/"/g, '&quot;')})" style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 8px; font-size: 11px; cursor: pointer;">
+                                    <button onclick="openInvoiceModalById('${safeId}')" style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 8px; font-size: 11px; cursor: pointer;">
                                         <i class="fa-solid fa-eye"></i> الفاتورة
                                     </button>
                                 </div>
@@ -2664,38 +2934,270 @@
             }
         }
 
-        // Admin Panel Features
-        function openAdminPinModal() {
-            document.getElementById('admin-pin-input').value = '';
-            document.getElementById('admin-pin-modal').classList.add('active');
-        }
-
-        function closeAdminPinModal() {
-            document.getElementById('admin-pin-modal').classList.remove('active');
-        }
-
-        function normalizeArabicDigits(str) {
-            return str.replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d));
-        }
-
-        function verifyAdminPin() {
-            const input = normalizeArabicDigits(document.getElementById('admin-pin-input').value.trim());
-            const storedPin = localStorage.getItem('hyper_admin_pin') || '7073';
-            if (input === storedPin || input === '7073') {
-                closeAdminPinModal();
-                openAdminPanelModal();
+        // Admin & Staff Auth / Role Management
+        function updateTopAdminButtonUI() {
+            const label = document.getElementById('top-admin-btn-label');
+            const btn = document.getElementById('top-admin-btn');
+            if (!label || !btn) return;
+            if (currentAdminRole === 'owner') {
+                label.textContent = 'لوحة المدير 👑';
+                btn.style.background = 'rgba(16, 185, 129, 0.35)';
+            } else if (currentAdminRole === 'staff') {
+                label.textContent = 'بوابة الموظف 📦';
+                btn.style.background = 'rgba(59, 130, 246, 0.35)';
             } else {
-                alert('رمز PIN غير صحيح!');
+                label.textContent = 'بوابة الإدارة';
+                btn.style.background = 'rgba(255, 255, 255, 0.15)';
             }
         }
 
+        function updateAuthModalSessionUI() {
+            const emailEl = document.getElementById('auth-current-email');
+            const signOutBtn = document.getElementById('auth-signout-btn');
+            if (emailEl) {
+                emailEl.textContent = currentAuthUser
+                    ? (currentAuthUser.email || currentAuthUser.displayName || 'مستخدم مسجل')
+                    : 'غير مسجل بعد';
+            }
+            if (signOutBtn) {
+                signOutBtn.style.display = currentAuthUser ? 'inline-block' : 'none';
+            }
+        }
+
+        function openAdminAuthOrPanel() {
+            if (currentAdminRole === 'owner' || currentAdminRole === 'staff') {
+                openAdminPanelModal();
+            } else {
+                openAdminAuthModal();
+            }
+        }
+
+        function openAdminAuthModal() {
+            updateAuthModalSessionUI();
+            switchAuthRoleTab('owner');
+            document.getElementById('admin-auth-modal').classList.add('active');
+        }
+
+        function closeAdminAuthModal() {
+            document.getElementById('admin-auth-modal').classList.remove('active');
+        }
+
+        function switchAuthRoleTab(role) {
+            document.getElementById('auth-tab-owner').classList.toggle('active', role === 'owner');
+            document.getElementById('auth-tab-staff').classList.toggle('active', role === 'staff');
+            document.getElementById('auth-owner-section').style.display = role === 'owner' ? 'block' : 'none';
+            document.getElementById('auth-staff-section').style.display = role === 'staff' ? 'block' : 'none';
+        }
+
+        async function signInOwnerWithGoogle() {
+            if (!window.firebaseAuthBridge) {
+                alert('تعذر تهيئة نظام المصادقة، يرجى تحديث الصفحة.');
+                return;
+            }
+            try {
+                let user = currentAuthUser;
+                const email = user && user.email ? user.email.trim().toLowerCase() : '';
+                if (!user || email !== OWNER_ADMIN_EMAIL || !user.emailVerified) {
+                    user = await window.firebaseAuthBridge.signInWithGoogle();
+                }
+                const signedEmail = user && user.email ? user.email.trim().toLowerCase() : '';
+                if (signedEmail === OWNER_ADMIN_EMAIL && user.emailVerified) {
+                    currentAdminRole = 'owner';
+                    currentStaffProfile = null;
+                    listenToLiveOrders();
+                    listenToStaffAccounts();
+                    updateTopAdminButtonUI();
+                    closeAdminAuthModal();
+                    openAdminPanelModal();
+                } else {
+                    alert(`هذا الحساب (${signedEmail || 'غير معروف'}) ليس حساب المدير المعتمد (${OWNER_ADMIN_EMAIL}) ❌`);
+                }
+            } catch (e) {
+                console.warn('Owner Google Sign-In error:', e);
+                if (e && e.code === 'auth/unauthorized-domain') {
+                    alert('يرجى إضافة النطاق الحالي إلى Authorized domains داخل Firebase Authentication حتى يعمل تسجيل الدخول بحساب Google.');
+                } else if (!e || e.code !== 'auth/popup-closed-by-user') {
+                    alert('تعذر إتمام تسجيل الدخول بحساب Google: ' + (e && e.message ? e.message : e));
+                }
+            }
+        }
+
+        async function verifyStaffDocPassword(email, password) {
+            if (!firestoreDb) throw new Error('قاعدة البيانات غير متصلة');
+            const snap = await firestoreDb.collection('staff_accounts').doc(email).get();
+            if (!snap.exists()) {
+                throw new Error('هذا البريد غير مسجل كموظف لدى الإدارة ❌');
+            }
+            const data = snap.data() || {};
+            if (!data.isActive) {
+                throw new Error('تم إيقاف هذا الحساب من قِبل الإدارة 🔒');
+            }
+            if (!window.hashStaffPassword) {
+                throw new Error('أداة التشفير غير جاهزة');
+            }
+            const actualHash = await window.hashStaffPassword(data.passwordSalt || '', password);
+            if (actualHash !== String(data.passwordHash || '').toLowerCase()) {
+                throw new Error('كلمة سر الموظف غير صحيحة ❌');
+            }
+            return { email, ...data };
+        }
+
+        async function handleStaffEmailLogin(e) {
+            e.preventDefault();
+            if (!window.firebaseAuthBridge || !firestoreDb) {
+                alert('نظام المصادقة غير جاهز بعد، انتظر لحظة وحاول مجدداً.');
+                return;
+            }
+            const email = document.getElementById('staff-login-email').value.trim().toLowerCase();
+            const password = document.getElementById('staff-login-password').value;
+            if (!email || !password) return;
+
+            const btn = document.getElementById('staff-email-login-btn');
+            if (btn) btn.disabled = true;
+
+            try {
+                await window.firebaseAuthBridge.signInWithEmailPassword(email, password);
+                const snap = await firestoreDb.collection('staff_accounts').doc(email).get();
+                if (!snap.exists()) {
+                    await window.firebaseAuthBridge.signOutUser();
+                    alert('هذا البريد غير مسجل ضمن موظفي إدخال البيانات ❌');
+                    return;
+                }
+                const data = snap.data() || {};
+                if (!data.isActive) {
+                    await window.firebaseAuthBridge.signOutUser();
+                    alert('تم إيقاف حساب الموظف هذا من قِبل الإدارة 🔒');
+                    return;
+                }
+                stopOwnerListeners();
+                currentAdminRole = 'staff';
+                currentStaffProfile = { email, ...data };
+                updateTopAdminButtonUI();
+                closeAdminAuthModal();
+                openAdminPanelModal();
+            } catch (err) {
+                console.warn('Staff email/password login failed:', err);
+                const code = err && err.code ? err.code : '';
+                if (code === 'auth/operation-not-allowed') {
+                    alert('يرجى من مالك المتجر تفعيل خيار Email/Password في Firebase Console > Authentication > Sign-in method، أو تسجيل دخول الموظف عبر زر "الدخول بحساب Google المعتمد" بالأسفل.');
+                } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+                    alert('بيانات الدخول غير صحيحة. إذا قام المدير بتحديث كلمة سرك مؤخراً أو أضافك عبر التطبيق، جرّب زر "الدخول بحساب Google المعتمد" بالأسفل مع كلمة السر الجديدة.');
+                } else {
+                    alert('تعذر تسجيل دخول الموظف: ' + (err && err.message ? err.message : err));
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function signInStaffWithGoogle() {
+            if (!window.firebaseAuthBridge || !firestoreDb) {
+                alert('نظام المصادقة غير جاهز بعد.');
+                return;
+            }
+            const password = document.getElementById('staff-login-password').value;
+            if (!password) {
+                alert('يرجى كتابة كلمة السر التي استلمتها من المدير أولاً في حقل كلمة السر.');
+                document.getElementById('staff-login-password').focus();
+                return;
+            }
+            try {
+                const user = await window.firebaseAuthBridge.signInWithGoogle();
+                const signedEmail = user && user.email ? user.email.trim().toLowerCase() : '';
+                if (!signedEmail || !user.emailVerified) {
+                    alert('يجب استخدام حساب Google موثق البريد الإلكتروني ❌');
+                    return;
+                }
+                const profile = await verifyStaffDocPassword(signedEmail, password);
+                stopOwnerListeners();
+                currentAdminRole = 'staff';
+                currentStaffProfile = profile;
+                updateTopAdminButtonUI();
+                closeAdminAuthModal();
+                openAdminPanelModal();
+            } catch (err) {
+                console.warn('Staff Google login error:', err);
+                if (!err || err.code !== 'auth/popup-closed-by-user') {
+                    alert(err && err.message ? err.message : 'تعذر التحقق من حساب الموظف');
+                }
+            }
+        }
+
+        async function signOutFirebaseWeb() {
+            if (window.firebaseAuthBridge) {
+                try { await window.firebaseAuthBridge.signOutUser(); } catch (_) {}
+            }
+            stopOwnerListeners();
+            currentAdminRole = null;
+            currentStaffProfile = null;
+            updateTopAdminButtonUI();
+            updateAuthModalSessionUI();
+        }
+
+        async function logoutAdminWeb() {
+            closeAdminPanelModal();
+            await signOutFirebaseWeb();
+            alert('تم تسجيل الخروج وإغلاق الجلسة بأمان 🔒');
+        }
+
+        function stopOwnerListeners() {
+            if (typeof ordersUnsubscribe === 'function') {
+                ordersUnsubscribe();
+                ordersUnsubscribe = null;
+            }
+            if (typeof staffUnsubscribe === 'function') {
+                staffUnsubscribe();
+                staffUnsubscribe = null;
+            }
+            adminOrders = [];
+            staffAccountsList = [];
+            const ordCount = document.getElementById('admin-orders-count');
+            if (ordCount) ordCount.textContent = '0';
+        }
+
         function openAdminPanelModal() {
+            if (currentAdminRole !== 'owner' && currentAdminRole !== 'staff') {
+                openAdminAuthModal();
+                return;
+            }
+            const isOwner = currentAdminRole === 'owner';
+            const titleEl = document.getElementById('admin-panel-title');
+            const subEl = document.getElementById('admin-panel-subtitle');
+            const staffBanner = document.getElementById('staff-scope-banner');
+            const storeBox = document.getElementById('admin-store-toggle-box');
+            const tabOrders = document.getElementById('tab-btn-orders');
+            const tabReports = document.getElementById('tab-btn-reports');
+            const tabSettings = document.getElementById('tab-btn-settings');
+
+            if (titleEl) {
+                titleEl.textContent = isOwner
+                    ? 'لوحة تحكم وإدارة هايبر الحياة 👑'
+                    : 'بوابة موظف البضاعة والأسعار 📦';
+            }
+            if (subEl) {
+                subEl.textContent = isOwner
+                    ? `حساب المدير: ${OWNER_ADMIN_EMAIL}`
+                    : `الموظف: ${(currentStaffProfile && currentStaffProfile.name) || ''} • صلاحية المنتجات والأسعار فقط`;
+            }
+            if (staffBanner) staffBanner.style.display = isOwner ? 'none' : 'block';
+            if (storeBox) storeBox.style.display = isOwner ? 'flex' : 'none';
+            if (tabOrders) tabOrders.style.display = isOwner ? '' : 'none';
+            if (tabReports) tabReports.style.display = isOwner ? '' : 'none';
+            if (tabSettings) tabSettings.style.display = isOwner ? '' : 'none';
+
             document.getElementById('admin-panel-modal').classList.add('active');
             updateStoreStatusUI();
-            switchAdminTab('orders');
-            renderAdminOrdersList();
-            renderAdminProductsList();
-            renderAdminReports();
+
+            if (isOwner) {
+                switchAdminTab('orders');
+                renderAdminOrdersList();
+                renderAdminProductsList();
+                renderAdminReports();
+                renderStaffList();
+            } else {
+                switchAdminTab('products');
+                renderAdminProductsList();
+            }
         }
 
         function closeAdminPanelModal() {
@@ -2703,26 +3205,231 @@
         }
 
         function switchAdminTab(tab) {
+            if (currentAdminRole !== 'owner' && tab !== 'products') {
+                tab = 'products';
+            }
             document.getElementById('tab-btn-orders').classList.toggle('active', tab === 'orders');
             document.getElementById('tab-btn-products').classList.toggle('active', tab === 'products');
             document.getElementById('tab-btn-reports').classList.toggle('active', tab === 'reports');
+            document.getElementById('tab-btn-settings').classList.toggle('active', tab === 'settings');
 
             document.getElementById('admin-tab-orders-content').style.display = tab === 'orders' ? 'block' : 'none';
             document.getElementById('admin-tab-products-content').style.display = tab === 'products' ? 'block' : 'none';
             document.getElementById('admin-tab-reports-content').style.display = tab === 'reports' ? 'block' : 'none';
+            document.getElementById('admin-tab-settings-content').style.display = tab === 'settings' ? 'block' : 'none';
 
             if (tab === 'reports') renderAdminReports();
+            if (tab === 'settings') renderStaffList();
         }
 
-        // Live Orders Listener in Firestore
+        // Live Orders Listener in Firestore (Owner Admin ONLY)
         function listenToLiveOrders() {
-            if (!firestoreDb) return;
-            firestoreDb.collection("store_orders").orderBy("createdAtTimestamp", "desc").onSnapshot(snapshot => {
+            if (!firestoreDb || currentAdminRole !== 'owner') return;
+            if (typeof ordersUnsubscribe === 'function') ordersUnsubscribe();
+            ordersUnsubscribe = firestoreDb.collection("store_orders").orderBy("createdAtTimestamp", "desc").onSnapshot(snapshot => {
                 adminOrders = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
-                document.getElementById('admin-orders-count').textContent = adminOrders.length;
+                const countEl = document.getElementById('admin-orders-count');
+                if (countEl) countEl.textContent = adminOrders.length;
                 renderAdminOrdersList();
                 renderAdminReports();
-            }, err => console.log(err));
+            }, err => console.warn("Orders listener error:", err));
+        }
+
+        function listenToStaffAccounts() {
+            if (!firestoreDb || currentAdminRole !== 'owner') return;
+            if (typeof staffUnsubscribe === 'function') staffUnsubscribe();
+            staffUnsubscribe = firestoreDb.collection("staff_accounts").onSnapshot(snapshot => {
+                staffAccountsList = snapshot.docs
+                    .map(d => ({ email: d.id, ...d.data() }))
+                    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                renderStaffList();
+            }, err => console.warn("Staff accounts listener error:", err));
+        }
+
+        async function handleAddStaffSubmit(e) {
+            e.preventDefault();
+            if (currentAdminRole !== 'owner' || !firestoreDb) {
+                alert('هذه العملية متاحة لحساب المدير فقط ❌');
+                return;
+            }
+            const nameInput = document.getElementById('new-staff-name');
+            const emailInput = document.getElementById('new-staff-email');
+            const passInput = document.getElementById('new-staff-password');
+            const btn = document.getElementById('add-staff-submit-btn');
+
+            const name = nameInput.value.trim();
+            const email = emailInput.value.trim().toLowerCase();
+            const password = passInput.value;
+
+            if (!name || !email.includes('@') || password.length < 4) {
+                alert('يرجى إدخال اسم الموظف، بريد إلكتروني صحيح، وكلمة سر لا تقل عن 4 أحرف.');
+                return;
+            }
+            if (btn) btn.disabled = true;
+
+            try {
+                const existingSnap = await firestoreDb.collection('staff_accounts').doc(email).get();
+                const existingData = existingSnap.exists() ? (existingSnap.data() || {}) : {};
+                let staffUid = existingData.staffUid || '';
+                let authStatusNote = '';
+
+                if (!staffUid && window.firebaseAuthBridge && password.length >= 6) {
+                    const prov = await window.firebaseAuthBridge.provisionStaffAuthAccount(email, password);
+                    if (prov.ok && prov.uid) {
+                        staffUid = prov.uid;
+                    } else if (prov.code === 'auth/operation-not-allowed') {
+                        authStatusNote = '\n\nملاحظة: لتفعيل دخول الموظف بالإيميل وكلمة السر مباشرة من الموقع، فعّل مزود Email/Password في Firebase Console (أو يدخل الموظف بحساب Google + كلمة السر).';
+                    }
+                } else if (!staffUid && password.length < 6) {
+                    authStatusNote = '\n\nملاحظة: لتفعيل دخول Firebase بالإيميل وكلمة السر مباشرة يُنصح بأن تكون كلمة السر 6 أحرف على الأقل.';
+                }
+
+                const salt = window.generateStaffSalt();
+                const hash = await window.hashStaffPassword(salt, password);
+                const now = Date.now();
+                const payload = {
+                    email,
+                    name,
+                    role: 'catalog_editor',
+                    isActive: true,
+                    passwordSalt: salt,
+                    passwordHash: hash,
+                    createdBy: OWNER_ADMIN_EMAIL,
+                    createdAt: existingData.createdAt || now,
+                    updatedAt: now
+                };
+                if (staffUid) payload.staffUid = staffUid;
+
+                await firestoreDb.collection('staff_accounts').doc(email).set(payload);
+                if (staffUid) {
+                    await firestoreDb.collection('staff_by_uid').doc(staffUid).set({
+                        email,
+                        role: 'catalog_editor',
+                        isActive: true,
+                        updatedAt: now
+                    });
+                }
+
+                nameInput.value = '';
+                emailInput.value = '';
+                passInput.value = '';
+                alert(`تمت إضافة الموظف "${name}" (${email}) بنجاح ✅\nيمكنه الآن الدخول لقسم البضاعة والأسعار فقط.${authStatusNote}`);
+            } catch (err) {
+                console.error('Add staff failed:', err);
+                alert('تعذر حفظ بيانات الموظف: ' + (err && err.message ? err.message : err));
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function toggleStaffActiveWeb(email, nextActive) {
+            if (currentAdminRole !== 'owner' || !firestoreDb) return;
+            const staff = staffAccountsList.find(s => s.email === email);
+            if (!staff) return;
+            try {
+                const now = Date.now();
+                await firestoreDb.collection('staff_accounts').doc(email).update({
+                    isActive: nextActive,
+                    updatedAt: now
+                });
+                if (staff.staffUid) {
+                    await firestoreDb.collection('staff_by_uid').doc(staff.staffUid).update({
+                        isActive: nextActive,
+                        updatedAt: now
+                    });
+                }
+            } catch (err) {
+                alert('تعذر تحديث حالة الموظف: ' + (err && err.message ? err.message : err));
+            }
+        }
+
+        async function resetStaffPasswordWeb(email) {
+            if (currentAdminRole !== 'owner' || !firestoreDb) return;
+            const staff = staffAccountsList.find(s => s.email === email);
+            if (!staff) return;
+            const newPass = prompt(`أدخل كلمة السر الجديدة للموظف "${staff.name}" (4 أحرف أو أكثر):`);
+            if (newPass === null) return;
+            if (newPass.length < 4) {
+                alert('كلمة السر يجب أن تكون 4 أحرف على الأقل.');
+                return;
+            }
+            try {
+                const salt = window.generateStaffSalt();
+                const hash = await window.hashStaffPassword(salt, newPass);
+                await firestoreDb.collection('staff_accounts').doc(email).update({
+                    passwordSalt: salt,
+                    passwordHash: hash,
+                    updatedAt: Date.now()
+                });
+                alert(`تم تحديث كلمة سر الموظف "${staff.name}" بنجاح 🔑`);
+            } catch (err) {
+                alert('تعذر تحديث كلمة السر: ' + (err && err.message ? err.message : err));
+            }
+        }
+
+        async function deleteStaffWeb(email) {
+            if (currentAdminRole !== 'owner' || !firestoreDb) return;
+            const staff = staffAccountsList.find(s => s.email === email);
+            if (!staff) return;
+            if (!confirm(`هل تريد حذف صلاحية الموظف "${staff.name}" (${email}) نهائياً؟`)) return;
+            try {
+                await firestoreDb.collection('staff_accounts').doc(email).delete();
+                if (staff.staffUid) {
+                    await firestoreDb.collection('staff_by_uid').doc(staff.staffUid).delete();
+                }
+                alert(`تم حذف الموظف "${staff.name}" وإيقاف صلاحيته فوراً.`);
+            } catch (err) {
+                alert('تعذر حذف الموظف: ' + (err && err.message ? err.message : err));
+            }
+        }
+
+        function renderStaffList() {
+            const container = document.getElementById('admin-staff-list');
+            const countEl = document.getElementById('admin-staff-count');
+            if (countEl) countEl.textContent = staffAccountsList.length;
+            if (!container) return;
+
+            if (staffAccountsList.length === 0) {
+                container.innerHTML = `
+                    <div style="text-align: center; padding: 26px; background: white; border: 1px dashed #cbd5e1; border-radius: 12px; color: var(--text-secondary); font-size: 13px;">
+                        لا يوجد موظفون مسجلون حالياً. استخدم النموذج أعلاه لإضافة موظف إدخال بضاعة وأسعار.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = staffAccountsList.map(staff => {
+                const safeEmail = escapeHtml(staff.email);
+                const safeName = escapeHtml(staff.name || 'موظف');
+                const isActive = !!staff.isActive;
+                return `
+                    <div style="border: 1px solid ${isActive ? 'var(--card-border)' : '#fecaca'}; background: ${isActive ? 'white' : '#fef2f2'}; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <strong style="font-size: 14px; color: var(--brand-dark);">${safeName}</strong>
+                                <span style="font-size: 10.5px; font-weight: bold; padding: 2px 8px; border-radius: 999px; background: ${isActive ? '#dcfce7' : '#fee2e2'}; color: ${isActive ? '#166534' : '#991b1b'};">
+                                    ${isActive ? 'نشط 🟢' : 'موقوف 🔴'}
+                                </span>
+                                <span style="font-size: 10.5px; background: #eff6ff; color: #1d4ed8; padding: 2px 8px; border-radius: 999px; font-weight: bold;">
+                                    إدخال بضاعة وأسعار فقط
+                                </span>
+                            </div>
+                            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 3px;">${safeEmail}</div>
+                        </div>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            <button onclick="toggleStaffActiveWeb('${safeEmail}', ${!isActive})" style="background: ${isActive ? '#fef3c7' : '#dcfce7'}; color: ${isActive ? '#92400e' : '#166534'}; border: none; padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;">
+                                ${isActive ? 'إيقاف مؤقت' : 'تفعيل الحساب'}
+                            </button>
+                            <button onclick="resetStaffPasswordWeb('${safeEmail}')" style="background: #f1f5f9; color: var(--brand-dark); border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;">
+                                <i class="fa-solid fa-key"></i> كلمة السر
+                            </button>
+                            <button onclick="deleteStaffWeb('${safeEmail}')" style="background: #fee2e2; color: #dc2626; border: none; padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;">
+                                <i class="fa-solid fa-trash-can"></i> حذف
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
         }
 
         function filterAdminOrders(status, btn) {
@@ -2735,6 +3442,10 @@
         function renderAdminOrdersList() {
             const listDiv = document.getElementById('admin-orders-list');
             if (!listDiv) return;
+            if (currentAdminRole !== 'owner') {
+                listDiv.innerHTML = '';
+                return;
+            }
             let filtered = adminOrders;
             if (currentAdminFilter !== 'all') {
                 filtered = filtered.filter(o => o.status === currentAdminFilter);
@@ -2750,47 +3461,50 @@
                 const dateStr = new Date(order.createdAtTimestamp).toLocaleString('ar-EG');
                 const isNew = order.status === 'new';
                 const isCancelled = order.status === 'cancelled';
+                const safeId = escapeHtml(order.id);
+                const safePhone = escapeHtml(order.customerPhone);
+                const waPhone = encodeURIComponent(String(order.customerPhone || '').replace(/[^\d]/g, ''));
 
                 return `
                     <div class="order-card-admin ${isNew ? 'new' : ''}" style="${isCancelled ? 'border-color: #fecaca; background: #fffafa;' : ''}">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 4px;">
                             <div>
-                                <strong style="font-size: 15px;">فاتورة #${order.id}</strong>
-                                <small style="color: var(--text-secondary); margin-right: 8px;">${dateStr}</small>
+                                <strong style="font-size: 15px;">فاتورة #${safeId}</strong>
+                                <small style="color: var(--text-secondary); margin-right: 8px;">${escapeHtml(dateStr)}</small>
                                 ${isCancelled ? `<span style="display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 999px; font-weight: bold; margin-right: 4px; background: ${order.stockRestored ? '#dcfce7' : '#fee2e2'}; color: ${order.stockRestored ? '#166534' : '#991b1b'};">${order.stockRestored ? 'تم إرجاع المخزون ♻️' : 'ملغي (لم يُخصم مسبقاً)'}</span>` : ''}
                             </div>
-                            <strong style="color: ${isCancelled ? '#64748b' : 'var(--brand-red)'}; font-size: 16px; ${isCancelled ? 'text-decoration: line-through;' : ''}">${order.grandTotal.toFixed(2)} ج.م</strong>
+                            <strong style="color: ${isCancelled ? '#64748b' : 'var(--brand-red)'}; font-size: 16px; ${isCancelled ? 'text-decoration: line-through;' : ''}">${Number(order.grandTotal || 0).toFixed(2)} ج.م</strong>
                         </div>
                         <div style="font-size: 13px; line-height: 1.6; margin-bottom: 8px;">
-                            <div>👤 <strong>العميل:</strong> ${order.customerName} | 📞 <strong>الهاتف:</strong> ${order.customerPhone}</div>
-                            <div>📍 <strong>العنوان:</strong> ${order.customerAddress}</div>
+                            <div>👤 <strong>العميل:</strong> ${escapeHtml(order.customerName)} | 📞 <strong>الهاتف:</strong> ${safePhone}</div>
+                            <div>📍 <strong>العنوان:</strong> ${escapeHtml(order.customerAddress)}</div>
                             <div>💳 <strong>الدفع:</strong> ${order.paymentMethod === 'card' ? 'بطاقة بنكية' : 'كاش عند الاستلام'}</div>
                         </div>
                         <div style="background: #f8fafc; padding: 8px; border-radius: 8px; font-size: 12px; margin-bottom: 10px;">
-                            ${items.map(i => `• ${i.name} (${i.weight}) × ${i.quantity} = ${(i.price * i.quantity).toFixed(2)} ج.م`).join('<br>')}
+                            ${items.map(i => `• ${escapeHtml(i.name)} (${escapeHtml(i.weight)}) × ${Number(i.quantity) || 1} = ${(Number(i.price || 0) * (Number(i.quantity) || 1)).toFixed(2)} ج.م`).join('<br>')}
                             <div style="border-top: 1px dashed #cbd5e1; margin-top: 4px; padding-top: 4px; display: flex; justify-content: space-between;">
-                                <span>التوصيل: ${order.deliveryFee === 0 ? 'مجاناً' : order.deliveryFee.toFixed(2) + ' ج.م'}</span>
-                                <strong>الإجمالي: ${order.grandTotal.toFixed(2)} ج.م</strong>
+                                <span>التوصيل: ${Number(order.deliveryFee || 0) === 0 ? 'مجاناً' : Number(order.deliveryFee || 0).toFixed(2) + ' ج.م'}</span>
+                                <strong>الإجمالي: ${Number(order.grandTotal || 0).toFixed(2)} ج.م</strong>
                             </div>
                         </div>
                         <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
-                            <a href="tel:${order.customerPhone}" class="top-bar-btn" style="background: #0284c7;">
+                            <a href="tel:${waPhone}" class="top-bar-btn" style="background: #0284c7;">
                                 <i class="fa-solid fa-phone"></i> اتصال
                             </a>
-                            <a href="https://wa.me/2${order.customerPhone}" target="_blank" class="top-bar-btn" style="background: #10b981;">
+                            <a href="https://wa.me/2${waPhone}" target="_blank" rel="noopener noreferrer" class="top-bar-btn" style="background: #10b981;">
                                 <i class="fa-brands fa-whatsapp"></i> واتساب العميل
                             </a>
-                            <button onclick="printThermalReceipt(${JSON.stringify(order).replace(/"/g, '&quot;')})" class="top-bar-btn" style="background: var(--brand-dark);">
+                            <button onclick="printThermalReceiptById('${safeId}')" class="top-bar-btn" style="background: var(--brand-dark);">
                                 <i class="fa-solid fa-print"></i> طباعة البون (POS)
                             </button>
                         </div>
                         <div style="display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-size: 11px;">
                             <span style="font-weight: bold; margin-left: 4px;">الحالة:</span>
-                            <button onclick="updateOrderStatusAdmin('${order.id}', 'new')" style="background: ${order.status === 'new' ? '#ef4444' : '#e2e8f0'}; color: ${order.status === 'new' ? 'white' : 'black'}; border: none; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">جديد 🔴</button>
-                            <button onclick="updateOrderStatusAdmin('${order.id}', 'processing')" style="background: ${order.status === 'processing' ? '#f59e0b' : '#e2e8f0'}; color: ${order.status === 'processing' ? 'white' : 'black'}; border: none; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">تجهيز 🟡</button>
-                            <button onclick="updateOrderStatusAdmin('${order.id}', 'delivery')" style="background: ${order.status === 'delivery' ? '#0284c7' : '#e2e8f0'}; color: ${order.status === 'delivery' ? 'white' : 'black'}; border: none; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">دليفري 🛵</button>
-                            <button onclick="updateOrderStatusAdmin('${order.id}', 'completed')" style="background: ${order.status === 'completed' ? '#10b981' : '#e2e8f0'}; color: ${order.status === 'completed' ? 'white' : 'black'}; border: none; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">تم 🟢</button>
-                            <button onclick="updateOrderStatusAdmin('${order.id}', 'cancelled')" style="background: ${order.status === 'cancelled' ? '#dc2626' : '#fee2e2'}; color: ${order.status === 'cancelled' ? 'white' : '#991b1b'}; border: 1px solid #fecaca; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">ملغي ❌</button>
+                            <button onclick="updateOrderStatusAdmin('${safeId}', 'new')" style="background: ${order.status === 'new' ? '#ef4444' : '#e2e8f0'}; color: ${order.status === 'new' ? 'white' : 'black'}; border: none; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">جديد 🔴</button>
+                            <button onclick="updateOrderStatusAdmin('${safeId}', 'processing')" style="background: ${order.status === 'processing' ? '#f59e0b' : '#e2e8f0'}; color: ${order.status === 'processing' ? 'white' : 'black'}; border: none; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">تجهيز 🟡</button>
+                            <button onclick="updateOrderStatusAdmin('${safeId}', 'delivery')" style="background: ${order.status === 'delivery' ? '#0284c7' : '#e2e8f0'}; color: ${order.status === 'delivery' ? 'white' : 'black'}; border: none; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">دليفري 🛵</button>
+                            <button onclick="updateOrderStatusAdmin('${safeId}', 'completed')" style="background: ${order.status === 'completed' ? '#10b981' : '#e2e8f0'}; color: ${order.status === 'completed' ? 'white' : 'black'}; border: none; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">تم 🟢</button>
+                            <button onclick="updateOrderStatusAdmin('${safeId}', 'cancelled')" style="background: ${order.status === 'cancelled' ? '#dc2626' : '#fee2e2'}; color: ${order.status === 'cancelled' ? 'white' : '#991b1b'}; border: 1px solid #fecaca; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">ملغي ❌</button>
                         </div>
                     </div>
                 `;
@@ -3305,37 +4019,44 @@
                     : (stock <= 5 ? 'background: #fef3c7; color: #b45309;' : 'background: #dcfce7; color: #15803d;');
                 const stockBadgeLabel = stock <= 0 ? 'نفذت الكمية ❌' : (stock <= 5 ? `متبقي ${stock} ⚠️` : `متوفر: ${stock}`);
 
+                const safeId = escapeHtml(p.id);
+                const safeName = escapeHtml(p.name);
+                const safeWeight = escapeHtml(p.weight);
+                const safeCat = escapeHtml(catMap[p.category] || p.category);
+                const safeImg = safeUrl(p.imageUrl);
+                const safeDealBadge = escapeHtml(p.dealBadge || 'عرض توفير');
+
                 return `
                 <div style="display: flex; justify-content: space-between; align-items: center; border: 1px solid ${stock <= 0 ? '#fecaca' : 'var(--card-border)'}; padding: 10px 12px; border-radius: 14px; margin-bottom: 8px; background: white; gap: 10px; flex-wrap: wrap;">
                     <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 200px;">
-                        <img src="${p.imageUrl}" style="width: 48px; height: 48px; border-radius: 10px; object-fit: cover; border: 1px solid #f1f5f9;">
+                        <img src="${safeImg}" style="width: 48px; height: 48px; border-radius: 10px; object-fit: cover; border: 1px solid #f1f5f9;">
                         <div>
-                            <div style="font-weight: bold; font-size: 13px; color: var(--brand-dark); line-height: 1.3;">${p.name}</div>
+                            <div style="font-weight: bold; font-size: 13px; color: var(--brand-dark); line-height: 1.3;">${safeName}</div>
                             <div style="display: flex; gap: 6px; align-items: center; margin-top: 3px; flex-wrap: wrap;">
-                                <span style="font-size: 11px; background: #f1f5f9; color: #475569; padding: 2px 6px; border-radius: 4px;">${catMap[p.category] || p.category}</span>
-                                <span style="font-size: 11px; color: var(--text-secondary);">${p.weight}</span>
+                                <span style="font-size: 11px; background: #f1f5f9; color: #475569; padding: 2px 6px; border-radius: 4px;">${safeCat}</span>
+                                <span style="font-size: 11px; color: var(--text-secondary);">${safeWeight}</span>
                                 <span style="font-size: 10.5px; font-weight: bold; padding: 1px 6px; border-radius: 4px; ${stockBadgeStyle}">${stockBadgeLabel}</span>
-                                ${p.isFlashDeal ? '<span style="font-size: 10px; background: #ffe4e6; color: #e11d48; font-weight: bold; padding: 1px 6px; border-radius: 4px;">⚡ ' + (p.dealBadge || 'عرض توفير') + '</span>' : ''}
+                                ${p.isFlashDeal ? '<span style="font-size: 10px; background: #ffe4e6; color: #e11d48; font-weight: bold; padding: 1px 6px; border-radius: 4px;">⚡ ' + safeDealBadge + '</span>' : ''}
                             </div>
                         </div>
                     </div>
                     <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
                         <div style="display: flex; flex-direction: column; align-items: center; background: #f8fafc; padding: 3px 6px; border-radius: 8px; border: 1px solid #e2e8f0;">
                             <span style="font-size: 9px; color: var(--text-secondary);">السعر ج.م</span>
-                            <input type="number" step="0.5" id="price-edit-${p.id}" value="${p.price}" style="width: 58px; padding: 3px 4px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; font-weight: bold; text-align: center; color: var(--brand-dark);">
+                            <input type="number" step="0.5" id="price-edit-${safeId}" value="${p.price}" style="width: 58px; padding: 3px 4px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; font-weight: bold; text-align: center; color: var(--brand-dark);">
                         </div>
                         <div style="display: flex; flex-direction: column; align-items: center; background: #fff1f2; padding: 3px 6px; border-radius: 8px; border: 1px solid #fecdd3;">
                             <span style="font-size: 9px; color: #be123c;">قبل الخصم</span>
-                            <input type="number" step="0.5" id="orig-price-edit-${p.id}" value="${p.originalPrice > p.price ? p.originalPrice : ''}" placeholder="0" style="width: 54px; padding: 3px 4px; border: 1px solid #fda4af; border-radius: 6px; font-size: 12px; text-align: center; color: #9f1239;">
+                            <input type="number" step="0.5" id="orig-price-edit-${safeId}" value="${p.originalPrice > p.price ? p.originalPrice : ''}" placeholder="0" style="width: 54px; padding: 3px 4px; border: 1px solid #fda4af; border-radius: 6px; font-size: 12px; text-align: center; color: #9f1239;">
                         </div>
                         <div style="display: flex; flex-direction: column; align-items: center; background: #eff6ff; padding: 3px 6px; border-radius: 8px; border: 1px solid #bfdbfe;">
                             <span style="font-size: 9px; color: #1d4ed8;">المخزون</span>
-                            <input type="number" min="0" id="stock-edit-${p.id}" value="${stock}" style="width: 54px; padding: 3px 4px; border: 1px solid #93c5fd; border-radius: 6px; font-size: 12px; font-weight: bold; text-align: center; color: #1e40af;">
+                            <input type="number" min="0" id="stock-edit-${safeId}" value="${stock}" style="width: 54px; padding: 3px 4px; border: 1px solid #93c5fd; border-radius: 6px; font-size: 12px; font-weight: bold; text-align: center; color: #1e40af;">
                         </div>
-                        <button onclick="saveProductPriceAdmin('${p.id}')" style="background: var(--brand-green); color: white; border: none; padding: 8px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                        <button onclick="saveProductPriceAdmin('${safeId}')" style="background: var(--brand-green); color: white; border: none; padding: 8px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
                             <i class="fa-solid fa-check"></i> حفظ
                         </button>
-                        <button onclick="deleteProductAdmin('${p.id}')" style="background: #fee2e2; color: #dc2626; border: none; padding: 8px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;" title="حذف هذا الصنف">
+                        <button onclick="deleteProductAdmin('${safeId}')" style="background: #fee2e2; color: #dc2626; border: none; padding: 8px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;" title="حذف هذا الصنف">
                             <i class="fa-solid fa-trash-can"></i>
                         </button>
                     </div>
@@ -3383,6 +4104,7 @@
                         isFlashDeal: p.isFlashDeal,
                         flashDeal: p.isFlashDeal,
                         available: p.stock > 0,
+                        isAvailable: p.stock > 0,
                         dealBadge: p.dealBadge,
                         weight: p.weight || '',
                         imageUrl: p.imageUrl || ''

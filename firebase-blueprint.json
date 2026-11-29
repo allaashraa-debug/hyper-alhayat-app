@@ -11,15 +11,23 @@
         },
         "category": {
           "type": "string",
-          "description": "Category identifier (fruits, dairy, grocery, beverages, bakery, cleaning)"
+          "description": "Category identifier (fruits, dairy, grocery, beverages, bakery, cleaning, deals)"
         },
         "price": {
           "type": "number",
           "description": "Price in Egyptian Pounds (EGP)"
         },
+        "originalPrice": {
+          "type": "number",
+          "description": "Original price before discount"
+        },
         "weight": {
           "type": "string",
           "description": "Packaging unit or weight (e.g. 1 kg, 800 ml)"
+        },
+        "stock": {
+          "type": "integer",
+          "description": "Remaining stock units"
         },
         "imageUrl": {
           "type": "string",
@@ -39,7 +47,7 @@
       "properties": {
         "userId": {
           "type": "string",
-          "description": "Owner user account ID"
+          "description": "Owner user account ID or guest"
         },
         "customerName": {
           "type": "string",
@@ -60,7 +68,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["new", "processing", "completed", "archived"],
+          "enum": ["new", "processing", "delivery", "completed", "cancelled", "archived"],
           "description": "Fulfillment status of the order"
         },
         "itemsJson": {
@@ -78,9 +86,84 @@
         "grandTotal": {
           "type": "number",
           "description": "Total amount due in EGP"
+        },
+        "stockDeducted": {
+          "type": "boolean",
+          "description": "Whether stock was already deducted"
+        },
+        "stockRestored": {
+          "type": "boolean",
+          "description": "Whether stock was restored on cancel"
         }
       },
-      "required": ["userId", "customerName", "customerPhone", "customerAddress", "paymentMethod", "status", "itemsJson", "subtotal", "deliveryFee", "grandTotal"]
+      "required": ["customerName", "customerPhone", "customerAddress", "paymentMethod", "status", "itemsJson", "subtotal", "deliveryFee", "grandTotal"]
+    },
+    "StaffAccount": {
+      "title": "StaffAccount",
+      "description": "Owner-managed catalog data-entry employee account with salted password hash",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Normalized lowercase employee email"
+        },
+        "name": {
+          "type": "string",
+          "description": "Employee display name"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["catalog_editor"],
+          "description": "Least-privilege role restricted to products, prices, and inventory"
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the employee currently has access"
+        },
+        "passwordSalt": {
+          "type": "string",
+          "description": "Random per-user cryptographic salt"
+        },
+        "passwordHash": {
+          "type": "string",
+          "description": "SHA-256 salted password digest (never plaintext)"
+        },
+        "staffUid": {
+          "type": "string",
+          "description": "Linked Firebase Auth UID when provisioned"
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Owner admin email"
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Creation epoch timestamp"
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Last update epoch timestamp"
+        }
+      },
+      "required": ["email", "name", "role", "isActive", "passwordSalt", "passwordHash"]
+    },
+    "StaffUidMapping": {
+      "title": "StaffUidMapping",
+      "description": "Owner-controlled UID mapping for active staff accounts",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["catalog_editor"]
+        },
+        "isActive": {
+          "type": "boolean"
+        }
+      },
+      "required": ["email", "role", "isActive"]
     }
   },
   "firestore": {
@@ -88,13 +171,31 @@
       "schema": {
         "$ref": "#/entities/Product"
       },
-      "description": "Supermarket product catalog items available for customers"
+      "description": "Supermarket product catalog items readable by customers, editable by admin and active staff"
+    },
+    "/store_orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/Order"
+      },
+      "description": "Incoming customer orders: guests/customers can create, only admin can read/update/delete"
     },
     "/users/{userId}/orders/{orderId}": {
       "schema": {
         "$ref": "#/entities/Order"
       },
       "description": "Orders placed by authenticated customers"
+    },
+    "/staff_accounts/{staffEmail}": {
+      "schema": {
+        "$ref": "#/entities/StaffAccount"
+      },
+      "description": "Owner-managed staff accounts keyed by lowercase email"
+    },
+    "/staff_by_uid/{uid}": {
+      "schema": {
+        "$ref": "#/entities/StaffUidMapping"
+      },
+      "description": "Owner-managed UID lookup table for staff authorization"
     }
   }
 }

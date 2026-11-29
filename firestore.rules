@@ -2,68 +2,222 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isAuthenticated() {
+    // Default-deny global catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\.@+\\-]+$');
+    }
+
+    function isSignedIn() {
       return request.auth != null;
     }
 
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn()
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && ('email_verified' in request.auth.token)
+        && request.auth.token.email_verified == true;
+    }
+
+    // Store Owner / Primary Admin (verified email or explicit /admins/{uid})
+    function isOwnerAdmin() {
+      return isSignedIn() && (
+        (isVerifiedEmail() && request.auth.token.email.lower() == 'allaashr.aa@gmail.com')
+        || (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isActive == true
+        )
+      );
+    }
+
+    // Data-entry Staff (catalog & prices only):
+    // 1. Provisioned Firebase Auth UID mapped by Owner in /staff_by_uid/{uid}
+    // 2. Or verified Google Sign-In email matching an active /staff_accounts/{email}
+    function isActiveStaff() {
+      return isSignedIn() && (
+        (
+          exists(/databases/$(database)/documents/staff_by_uid/$(request.auth.uid))
+          && get(/databases/$(database)/documents/staff_by_uid/$(request.auth.uid)).data.isActive == true
+        )
+        || (
+          isVerifiedEmail()
+          && exists(/databases/$(database)/documents/staff_accounts/$(request.auth.token.email.lower()))
+          && get(/databases/$(database)/documents/staff_accounts/$(request.auth.token.email.lower())).data.isActive == true
+        )
+      );
+    }
+
+    function isCatalogManager() {
+      return isOwnerAdmin() || isActiveStaff();
     }
 
     function isValidProduct(data) {
       return data.name is string && data.name.size() > 0 && data.name.size() <= 200
-        && data.category is string && data.category.size() > 0
-        && (data.price is number && data.price >= 0)
-        && data.weight is string
-        && data.imageUrl is string
-        && (!('isAvailable' in data) || data.isAvailable is bool);
+        && data.category is string && data.category.size() > 0 && data.category.size() <= 50
+        && data.price is number && data.price >= 0 && data.price <= 200000
+        && data.weight is string && data.weight.size() <= 100
+        && data.imageUrl is string && data.imageUrl.size() <= 1000
+        && (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 200000))
+        && (!('stock' in data) || (data.stock is int && data.stock >= 0 && data.stock <= 100000))
+        && (!('isAvailable' in data) || data.isAvailable is bool)
+        && (!('available' in data) || data.available is bool)
+        && (!('isFlashDeal' in data) || data.isFlashDeal is bool)
+        && (!('flashDeal' in data) || data.flashDeal is bool)
+        && (!('dealBadge' in data) || (data.dealBadge is string && data.dealBadge.size() <= 100));
     }
 
-    function isValidOrder(data) {
-      return data.userId is string && data.userId == request.auth.uid
-        && data.customerName is string && data.customerName.size() > 0
-        && data.customerPhone is string && data.customerPhone.size() >= 8
-        && data.customerAddress is string && data.customerAddress.size() > 0
-        && data.paymentMethod is string && (data.paymentMethod in ['cash', 'card'])
-        && data.status is string && (data.status in ['new', 'processing', 'delivery', 'completed', 'cancelled', 'archived'])
-        && data.itemsJson is string
-        && (data.subtotal is number && data.subtotal >= 0)
-        && (data.deliveryFee is number && data.deliveryFee >= 0)
-        && (data.grandTotal is number && data.grandTotal >= 0);
-    }
-
-    // Products catalog: anyone can read and manage products
-    match /products/{productId} {
-      allow read, write: if true;
+    function isCustomerStockDecrement() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'available', 'isAvailable'])
+        && ('stock' in existing())
+        && existing().stock is int
+        && ('stock' in incoming())
+        && incoming().stock is int
+        && incoming().stock >= 0
+        && incoming().stock < existing().stock
+        && (existing().stock - incoming().stock) <= 50
+        && (!('isAvailable' in incoming()) || incoming().isAvailable == (incoming().stock > 0))
+        && (!('available' in incoming()) || incoming().available == (incoming().stock > 0));
     }
 
     function isValidStoreOrder(data) {
-      return data.customerName is string && data.customerName.size() > 0
-        && data.customerPhone is string && data.customerPhone.size() >= 8
-        && data.customerAddress is string && data.customerAddress.size() > 0
-        && data.status is string
-        && data.itemsJson is string
-        && (data.grandTotal is number && data.grandTotal >= 0);
+      return data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 8 && data.customerPhone.size() <= 30
+        && data.customerAddress is string && data.customerAddress.size() >= 1 && data.customerAddress.size() <= 400
+        && (!('paymentMethod' in data) || (data.paymentMethod is string && (data.paymentMethod in ['cash', 'card'])))
+        && data.status is string && (data.status in ['new', 'processing', 'delivery', 'completed', 'cancelled', 'archived'])
+        && data.itemsJson is string && data.itemsJson.size() >= 1 && data.itemsJson.size() <= 20000
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 5000
+        && data.grandTotal is number && data.grandTotal >= 0 && data.grandTotal <= 505000
+        && (!('userId' in data) || (data.userId is string && data.userId.size() <= 128))
+        && (!('stockDeducted' in data) || data.stockDeducted is bool)
+        && (!('stockRestored' in data) || data.stockRestored is bool)
+        && (!('createdAtTimestamp' in data) || data.createdAtTimestamp is number);
     }
 
-    // Store Admin Orders: Global collection for incoming purchase orders
+    function isValidUserOrder(data, userId) {
+      return isValidStoreOrder(data)
+        && data.userId is string
+        && data.userId == userId;
+    }
+
+    function isValidStaffAccount(data, staffEmail) {
+      return data.email is string
+        && data.email == staffEmail
+        && data.email.size() >= 5 && data.email.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.role == 'catalog_editor'
+        && data.isActive is bool
+        && data.passwordSalt is string && data.passwordSalt.size() >= 8 && data.passwordSalt.size() <= 128
+        && data.passwordHash is string && data.passwordHash.size() == 64
+        && (!('staffUid' in data) || (data.staffUid is string && data.staffUid.size() <= 128))
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128))
+        && (!('createdAt' in data) || data.createdAt is number)
+        && (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    function isValidStaffUidMapping(data) {
+      return data.email is string && data.email.size() >= 5 && data.email.size() <= 128
+        && data.role == 'catalog_editor'
+        && data.isActive is bool
+        && (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    // Products catalog:
+    // - Publicly readable for customers
+    // - Created/deleted/fully edited ONLY by Owner Admin or Active Staff
+    // - Guest customer checkout may ONLY decrement stock by <= 50 units
+    match /products/{productId} {
+      allow get, list: if true;
+      allow create: if isValidId(productId) && isCatalogManager() && isValidProduct(incoming());
+      allow update: if isValidId(productId) && (
+        (isCatalogManager() && isValidProduct(incoming()))
+        || isCustomerStockDecrement()
+      );
+      allow delete: if isValidId(productId) && isCatalogManager();
+    }
+
+    // Store Admin Orders:
+    // - Guests/customers can submit new orders (status == 'new') without login
+    // - ONLY Owner Admin can read, list, update status, or delete store orders
     match /store_orders/{orderId} {
-      allow create: if isValidStoreOrder(request.resource.data);
-      allow read, update: if true;
-      allow delete: if isAuthenticated();
+      allow create: if isValidId(orderId)
+        && isValidStoreOrder(incoming())
+        && incoming().status == 'new';
+      allow get, list: if isOwnerAdmin();
+      allow update: if isValidId(orderId) && isOwnerAdmin() && isValidStoreOrder(incoming());
+      allow delete: if isValidId(orderId) && isOwnerAdmin();
     }
 
-    // Customer Orders: isolated by user ID
+    // Customer Personal Orders: isolated by authenticated owner UID (or Owner Admin)
     match /users/{userId}/orders/{orderId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && isValidOrder(request.resource.data);
-      allow update: if isOwner(userId) && isValidOrder(request.resource.data);
-      allow delete: if isOwner(userId);
+      allow get, list: if isOwner(userId) || isOwnerAdmin();
+      allow create: if isValidId(orderId) && isOwner(userId) && isValidUserOrder(incoming(), userId);
+      allow update: if isValidId(orderId) && (isOwner(userId) || isOwnerAdmin()) && isValidUserOrder(incoming(), userId);
+      allow delete: if isValidId(orderId) && (isOwner(userId) || isOwnerAdmin());
     }
 
-    // Store settings (e.g., store open/closed status)
+    // Store Settings:
+    // - Publicly readable (store open/closed status, deleted_products list)
+    // - status & general settings: Owner Admin ONLY
+    // - deleted_products: Owner Admin or Active Staff (when deleting catalog items)
     match /store_settings/{settingId} {
-      allow read, write: if true;
+      allow get, list: if true;
+      allow create, update, delete: if isValidId(settingId) && (
+        isOwnerAdmin()
+        || (settingId == 'deleted_products' && isActiveStaff())
+      );
+    }
+
+    // Admins registry: Owner Admin only
+    match /admins/{adminId} {
+      allow get: if isOwnerAdmin() || isOwner(adminId);
+      allow list, write: if isOwnerAdmin();
+    }
+
+    // Staff Accounts (keyed by lowercase email):
+    // - Owner Admin can list, create, update, delete
+    // - Signed-in employee can ONLY get their OWN verified record to verify credentials
+    match /staff_accounts/{staffEmail} {
+      allow list: if isOwnerAdmin();
+      allow get: if isOwnerAdmin() || (
+        isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == staffEmail
+        && (
+          request.auth.token.email_verified == true
+          || (
+            exists(/databases/$(database)/documents/staff_by_uid/$(request.auth.uid))
+            && get(/databases/$(database)/documents/staff_by_uid/$(request.auth.uid)).data.email == staffEmail
+          )
+        )
+      );
+      allow create, update: if isValidId(staffEmail) && isOwnerAdmin() && isValidStaffAccount(incoming(), staffEmail);
+      allow delete: if isValidId(staffEmail) && isOwnerAdmin();
+    }
+
+    // Staff UID lookup table: Owner Admin manages; staff can read own mapping
+    match /staff_by_uid/{uid} {
+      allow get: if isOwnerAdmin() || isOwner(uid);
+      allow list: if isOwnerAdmin();
+      allow create, update: if isValidId(uid) && isOwnerAdmin() && isValidStaffUidMapping(incoming());
+      allow delete: if isValidId(uid) && isOwnerAdmin();
     }
   }
 }
