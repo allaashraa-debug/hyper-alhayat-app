@@ -14,7 +14,11 @@ class ExampleMarketUnitTest {
     fun defaultProductsListContainsSupermarketItems() {
         val defaultList = DefaultProducts.getList()
         assertTrue(defaultList.isNotEmpty())
-        assertEquals(16, defaultList.size)
+        assertEquals(31, defaultList.size)
+        val novOffers = defaultList.filter { it.id.startsWith("nov_") }
+        assertEquals(15, novOffers.size)
+        assertTrue(novOffers.all { it.isFlashDeal && it.imageUrl.startsWith("./offers/") })
+        assertTrue(novOffers.all { com.example.util.ProductImageResolver.resolve(it.imageUrl) is Int })
         assertTrue(defaultList.any { it.name.contains("أرز") })
     }
 

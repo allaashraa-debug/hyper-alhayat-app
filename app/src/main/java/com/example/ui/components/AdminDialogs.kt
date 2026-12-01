@@ -808,6 +808,7 @@ private fun AddProductForm(
                 val cats = listOf(
                     "grocery" to "تموين",
                     "dairy" to "ألبان",
+                    "frozen" to "مجمدات",
                     "fruits" to "خضار/فواكه",
                     "beverages" to "مشروبات",
                     "bakery" to "مخبوزات",
@@ -884,7 +885,7 @@ private fun AdminProductRow(
         ) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .data(product.imageUrl)
+                    .data(com.example.util.ProductImageResolver.resolve(product.imageUrl))
                     .crossfade(true)
                     .build(),
                 contentDescription = null,

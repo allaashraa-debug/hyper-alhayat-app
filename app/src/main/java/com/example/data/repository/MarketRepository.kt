@@ -62,6 +62,9 @@ class MarketRepository(
         syncDeletedProductsFromFirestore()
         syncStoreStatusFromFirestore()
         syncProductsFromFirestore()
+        scope.launch(Dispatchers.IO) {
+            seedMissingDefaultsLocally()
+        }
     }
 
     private fun docToProduct(doc: DocumentSnapshot): Product? {
@@ -456,25 +459,37 @@ class MarketRepository(
         }
     }
 
-    suspend fun ensureDefaultProducts() = withContext(Dispatchers.IO) {
-        val count = productDao.getProductCount()
-        if (count == 0) {
-            val defaults = DefaultProducts.getList()
-            productDao.insertProducts(defaults)
-            try {
-                val snapshot = db.collection("products").limit(1).get().await()
-                if (snapshot.isEmpty) {
-                    val batch = db.batch()
-                    defaults.forEach { prod ->
-                        val docRef = db.collection("products").document(prod.id)
-                        batch.set(docRef, prod)
-                    }
-                    batch.commit().await()
-                    Log.d("Firestore", "Seeded ${defaults.size} products to Firestore successfully")
-                }
-            } catch (e: Exception) {
-                Log.w("Firestore", "Could not seed defaults to cloud: ${e.message}")
+    private suspend fun seedMissingDefaultsLocally() {
+        try {
+            val existingIds = productDao.getAllProductIds().toSet()
+            val deleted = deletedProductIds
+            val missing = DefaultProducts.getList().filter { it.id !in existingIds && it.id !in deleted }
+            if (missing.isNotEmpty()) {
+                productDao.insertProducts(missing)
             }
+        } catch (e: Exception) {
+            Log.w("Room", "Failed to seed missing default products locally: ${e.message}")
+        }
+    }
+
+    suspend fun ensureDefaultProducts() = withContext(Dispatchers.IO) {
+        seedMissingDefaultsLocally()
+        try {
+            val defaults = DefaultProducts.getList().filter { it.id !in deletedProductIds }
+            val snapshot = db.collection("products").get().await()
+            val existingCloudIds = snapshot.documents.map { it.id }.toSet()
+            val missingCloud = defaults.filter { it.id !in existingCloudIds }
+            if (missingCloud.isNotEmpty()) {
+                val batch = db.batch()
+                missingCloud.forEach { prod ->
+                    val docRef = db.collection("products").document(prod.id)
+                    batch.set(docRef, prod)
+                }
+                batch.commit().await()
+                Log.d("Firestore", "Seeded ${missingCloud.size} missing default products to Firestore")
+            }
+        } catch (e: Exception) {
+            Log.w("Firestore", "Could not seed missing defaults to cloud: ${e.message}")
         }
     }
 

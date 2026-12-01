@@ -28,10 +28,11 @@ data class ProductCategory(
 
 val AvailableCategories = listOf(
     ProductCategory("all", "كل المنتجات", "🛒"),
-    ProductCategory("deals", "عروض التوفير ⚡", "🔥"),
+    ProductCategory("deals", "عروض أول الشهر 💥", "🔥"),
     ProductCategory("fruits", "خضار وفواكه", "🍎"),
     ProductCategory("dairy", "ألبان وأجبان", "🧀"),
     ProductCategory("grocery", "تموين وزيوت", "🌾"),
+    ProductCategory("frozen", "مجمدات ولحوم", "🍔"),
     ProductCategory("beverages", "عصائر ومشروبات", "🧃"),
     ProductCategory("bakery", "مخبوزات", "🍞"),
     ProductCategory("cleaning", "منظفات", "🧹")

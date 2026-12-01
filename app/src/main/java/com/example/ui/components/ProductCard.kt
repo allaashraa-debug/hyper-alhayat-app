@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.Product
+import com.example.util.ProductImageResolver
 import com.example.ui.theme.BrandDark
 import com.example.ui.theme.BrandRed
 import com.example.ui.theme.BrandRedDark
@@ -83,7 +84,7 @@ fun ProductCard(
             ) {
                 AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
-                        .data(product.imageUrl)
+                        .data(ProductImageResolver.resolve(product.imageUrl))
                         .crossfade(true)
                         .build(),
                     contentDescription = product.name,

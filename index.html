@@ -1123,7 +1123,7 @@
                 <p>اطلب الآن احتياجاتك من الخضار، الفواكه، الألبان، والتموين وتوصلك لحد باب البيت بكل أمان وبأعلى جودة وتوصيل مجاني للطلبات فوق 200 ج.م.</p>
                 <div class="hero-chips">
                     <span class="hero-chip highlight" onclick="filterCategory('deals')">
-                        <i class="fa-solid fa-bolt"></i> عروض وسوبر التوفير اليوم
+                        <i class="fa-solid fa-bolt"></i> عروض أول الشهر 💥 (1 - 3 نوفمبر)
                     </span>
                     <a href="tel:01002047073" class="hero-chip">
                         <i class="fa-solid fa-phone"></i> الخط الساخن: 01002047073
@@ -1143,10 +1143,21 @@
             <!-- Rendered by JS -->
         </div>
 
+        <!-- Dedicated First-of-Month Offers Campaign Banner -->
+        <div id="first-month-offers-banner" onclick="toggleDealsViewFromBanner()" style="background: linear-gradient(135deg, #991b1b 0%, #e11d48 55%, #ea580c 100%); border-radius: 18px; padding: 14px 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; cursor: pointer; box-shadow: 0 6px 18px rgba(225, 29, 72, 0.22); border: 1px solid rgba(255,255,255,0.2);">
+            <div>
+                <div style="font-size: 17px; font-weight: 900; color: #fef08a; margin-bottom: 3px;">عروض أول الشهر 💥</div>
+                <div style="font-size: 13px; font-weight: 700; color: white;">سارية من يوم 1 لحد يوم 3 نوفمبر أو حتى نفاذ الكمية ⏳</div>
+            </div>
+            <button id="first-month-offers-btn" type="button" style="background: white; color: #e11d48; border: none; padding: 9px 16px; border-radius: 12px; font-size: 13px; font-weight: 900; cursor: pointer; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.12);">
+                تصفح صفحة العروض 🔥
+            </button>
+        </div>
+
         <!-- Section Header -->
         <div class="section-header">
             <div class="section-title" id="section-title">كل المنتجات المتاحة</div>
-            <div style="font-size: 13px; color: var(--text-secondary);" id="products-count">عرض 16 منتج</div>
+            <div style="font-size: 13px; color: var(--text-secondary);" id="products-count">عرض 31 منتج</div>
         </div>
 
         <!-- Products Grid -->
@@ -1531,6 +1542,7 @@
                         <select id="new-prod-category" style="width: 100%; padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 13px; background: white;">
                             <option value="grocery">🌾 تموين وزيوت</option>
                             <option value="dairy">🧀 ألبان وأجبان</option>
+                            <option value="frozen">🍔 مجمدات ولحوم</option>
                             <option value="fruits">🍎 خضار وفواكه</option>
                             <option value="beverages">🧃 عصائر ومشروبات</option>
                             <option value="bakery">🍞 مخبوزات</option>
@@ -1750,6 +1762,22 @@
     <script>
         // Default Catalog Data
         const DEFAULT_PRODUCTS = [
+            // عروض أول الشهر (1 - 3 نوفمبر أو حتى نفاذ الكمية)
+            { id: "nov_eggs", name: "طبق البيض الأبيض", category: "dairy", price: 120.0, originalPrice: 125.0, isFlashDeal: true, dealBadge: "عرض أول الشهر 💥", weight: "طبق 30 بيضة", stock: 30, imageUrl: "./offers/img_offer_white_eggs.jpg" },
+            { id: "nov_sugar5", name: "5 أكياس سكر كيلو كامل", category: "grocery", price: 140.0, originalPrice: 150.0, isFlashDeal: true, dealBadge: "وفر 10 ج.م ⚡", weight: "5 × 1 كجم", stock: 35, imageUrl: "./offers/img_offer_sugar_pack.jpg" },
+            { id: "nov_rice_ostora", name: "أرز الأسطورة", category: "grocery", price: 25.0, originalPrice: 27.0, isFlashDeal: true, dealBadge: "وفر 2 ج.م ⚡", weight: "1 كجم", stock: 60, imageUrl: "./offers/img_offer_rice_bag.jpg" },
+            { id: "nov_rice_haboba5", name: "5 أكياس أرز حبوبة", category: "grocery", price: 150.0, originalPrice: 160.0, isFlashDeal: true, dealBadge: "وفر 10 ج.م ⚡", weight: "5 × 1 كجم", stock: 30, imageUrl: "./offers/img_offer_rice_5pack.jpg" },
+            { id: "nov_pasta5", name: "5 أكياس مكرونة حوا أو الملكة", category: "grocery", price: 80.0, originalPrice: 85.0, isFlashDeal: true, dealBadge: "وفر 5 ج.م ⚡", weight: "5 أكياس", stock: 40, imageUrl: "./offers/img_offer_pasta_pack.jpg" },
+            { id: "nov_tuna1", name: "تونة سي كويست (علبة)", category: "grocery", price: 32.0, originalPrice: 35.0, isFlashDeal: true, dealBadge: "والـ 5 علب بـ 150ج 🔥", weight: "1 علبة", stock: 50, imageUrl: "./offers/img_offer_tuna_single.jpg" },
+            { id: "nov_tuna5", name: "عرض 5 علب تونة سي كويست", category: "grocery", price: 150.0, originalPrice: 175.0, isFlashDeal: true, dealBadge: "وفر 25 ج.م 💥", weight: "5 علب", stock: 25, imageUrl: "./offers/img_offer_tuna_5pack.jpg" },
+            { id: "nov_oil_helwa1", name: "زيت حلوة 1 لتر", category: "grocery", price: 100.0, originalPrice: 105.0, isFlashDeal: true, dealBadge: "وفر 5 ج.م ⚡", weight: "1 لتر", stock: 40, imageUrl: "./offers/img_offer_oil_1l.jpg" },
+            { id: "nov_oil_qadi_malaka1", name: "زيت القاضي أو الملكة 1 لتر", category: "grocery", price: 85.0, originalPrice: 95.0, isFlashDeal: true, dealBadge: "وفر 10 ج.م 🔥", weight: "1 لتر", stock: 40, imageUrl: "./offers/img_offer_oil_qadi_1l.jpg" },
+            { id: "nov_oil_qaliya225", name: "زيت قلية 2.25 لتر", category: "grocery", price: 215.0, originalPrice: 220.0, isFlashDeal: true, dealBadge: "وفر 5 ج.م ⚡", weight: "2.25 لتر", stock: 25, imageUrl: "./offers/img_offer_oil_2l.jpg" },
+            { id: "nov_oil_5l", name: "زيت حلوة أو قلية 5 لتر", category: "grocery", price: 420.0, originalPrice: 430.0, isFlashDeal: true, dealBadge: "وفر 10 ج.م ⚡", weight: "5 لتر", stock: 20, imageUrl: "./offers/img_offer_oil_5l.jpg" },
+            { id: "nov_milk_juhayna1", name: "لبن جهينة 1 لتر", category: "dairy", price: 50.0, originalPrice: 55.0, isFlashDeal: true, dealBadge: "وفر 5 ج.م ⚡", weight: "1 لتر", stock: 45, imageUrl: "./offers/img_offer_milk_1l.jpg" },
+            { id: "nov_burger_1kg", name: "برجر المراعي أو دايم 1 كيلو", category: "frozen", price: 135.0, originalPrice: 150.0, isFlashDeal: true, dealBadge: "وفر 15 ج.م 🔥", weight: "1 كجم", stock: 25, imageUrl: "./offers/img_offer_burger_1kg.jpg" },
+            { id: "nov_cheese_dahab", name: "جبنة دهب ربع كيلو", category: "dairy", price: 20.0, originalPrice: 0.0, isFlashDeal: true, dealBadge: "بـ 20 ج بس 💥", weight: "250 جرام (ربع كيلو)", stock: 50, imageUrl: "./offers/img_offer_cheese_dahab.jpg" },
+            { id: "nov_cheese_rhodes", name: "جبنة رودس ربع كيلو (أي طعم)", category: "dairy", price: 30.0, originalPrice: 33.0, isFlashDeal: true, dealBadge: "وفر 3 ج.م ⚡", weight: "250 جرام (أي طعم)", stock: 50, imageUrl: "./offers/img_offer_cheese_rhodes.jpg" },
             { id: "p1", name: "أرز الضحى أو الساعة فاخر", category: "grocery", price: 29.0, originalPrice: 34.0, isFlashDeal: true, dealBadge: "وفر 5 ج.م ⚡", weight: "1 كجم", stock: 40, imageUrl: "https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500" },
             { id: "p2", name: "سكر أبيض ناعم مميز", category: "grocery", price: 29.5, originalPrice: 35.0, isFlashDeal: true, dealBadge: "سوبر توفير 🔥", weight: "1 كجم", stock: 50, imageUrl: "https://images.unsplash.com/photo-1581441363689-1ed3dcf2d4d1?w=500" },
             { id: "p3", name: "زيت عافية ذرة / عباد الشمس", category: "grocery", price: 72.0, originalPrice: 85.0, isFlashDeal: true, dealBadge: "خصم 15% ⚡", weight: "800 مل", stock: 25, imageUrl: "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=500" },
@@ -1770,10 +1798,11 @@
 
         const CATEGORIES = [
             { id: "all", title: "كل المنتجات", emoji: "🛒" },
-            { id: "deals", title: "عروض التوفير ⚡", emoji: "🔥" },
+            { id: "deals", title: "عروض أول الشهر 💥", emoji: "🔥" },
             { id: "fruits", title: "خضار وفواكه", emoji: "🍎" },
             { id: "dairy", title: "ألبان وأجبان", emoji: "🧀" },
             { id: "grocery", title: "تموين وزيوت", emoji: "🌾" },
+            { id: "frozen", title: "مجمدات ولحوم", emoji: "🍔" },
             { id: "beverages", title: "عصائر ومشروبات", emoji: "🧃" },
             { id: "bakery", title: "مخبوزات", emoji: "🍞" },
             { id: "cleaning", title: "منظفات", emoji: "🧹" }
@@ -1913,12 +1942,37 @@
                 currentStaffProfile = null;
                 listenToLiveOrders();
                 listenToStaffAccounts();
+                seedMissingDefaultsToCloud();
             } else if (currentAdminRole === 'owner') {
                 stopOwnerListeners();
                 currentAdminRole = null;
             }
             updateTopAdminButtonUI();
         };
+
+        async function seedMissingDefaultsToCloud() {
+            if (!firestoreDb || currentAdminRole !== 'owner') return;
+            try {
+                const snap = await firestoreDb.collection('products').get();
+                const existingIds = new Set(snap.docs.map(d => d.id));
+                const deletedSet = new Set(deletedProductIds || []);
+                const missing = DEFAULT_PRODUCTS.filter(p => !existingIds.has(p.id) && !deletedSet.has(p.id));
+                if (missing.length > 0) {
+                    const batch = firestoreDb.batch();
+                    missing.forEach(p => {
+                        batch.set(firestoreDb.collection('products').doc(p.id), {
+                            ...p,
+                            flashDeal: !!p.isFlashDeal,
+                            available: getProductStock(p) > 0,
+                            isAvailable: getProductStock(p) > 0
+                        });
+                    });
+                    await batch.commit();
+                }
+            } catch (e) {
+                console.warn('Could not seed missing defaults to Firestore:', e);
+            }
+        }
 
         // Initialize App
         window.addEventListener('DOMContentLoaded', () => {
@@ -2062,12 +2116,27 @@
             `).join('');
         }
 
+        function toggleDealsViewFromBanner() {
+            filterCategory(currentCategory === 'deals' ? 'all' : 'deals');
+            const el = document.getElementById('first-month-offers-banner');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
         function filterCategory(catId) {
             currentCategory = catId;
             renderCategories();
             renderProducts();
             const catObj = CATEGORIES.find(c => c.id === catId);
-            document.getElementById('section-title').textContent = (catObj ? catObj.title : 'المنتجات') + ' المتاحة';
+            const titleEl = document.getElementById('section-title');
+            if (titleEl) {
+                titleEl.textContent = catId === 'deals'
+                    ? '💥 عروض أول الشهر (1 - 3 نوفمبر)'
+                    : ((catObj ? catObj.title : 'المنتجات') + ' المتاحة');
+            }
+            const bannerBtn = document.getElementById('first-month-offers-btn');
+            if (bannerBtn) {
+                bannerBtn.textContent = catId === 'deals' ? 'عرض كل المنتجات 🛒' : 'تصفح صفحة العروض 🔥';
+            }
         }
 
         function handleSearch() {
@@ -2089,6 +2158,16 @@
             if (searchQuery) {
                 filtered = filtered.filter(p => p.name.toLowerCase().includes(searchQuery));
             }
+
+            const defaultOrderMap = new Map(DEFAULT_PRODUCTS.map((d, idx) => [d.id, idx]));
+            filtered = [...filtered].sort((a, b) => {
+                const aRank = String(a.id).startsWith('nov_') ? 0 : ((a.isFlashDeal || a.originalPrice > a.price) ? 1 : 2);
+                const bRank = String(b.id).startsWith('nov_') ? 0 : ((b.isFlashDeal || b.originalPrice > b.price) ? 1 : 2);
+                if (aRank !== bRank) return aRank - bRank;
+                const aIdx = defaultOrderMap.has(a.id) ? defaultOrderMap.get(a.id) : 9999;
+                const bIdx = defaultOrderMap.has(b.id) ? defaultOrderMap.get(b.id) : 9999;
+                return aIdx - bIdx;
+            });
 
             document.getElementById('products-count').textContent = `عرض ${filtered.length} منتج`;
 
@@ -2161,7 +2240,9 @@
 
         function getDiscountedProducts() {
             const deals = products.filter(p => (p.isFlashDeal || (p.originalPrice && p.originalPrice > p.price)) && getProductStock(p) > 0);
-            if (deals.length > 0) return deals;
+            if (deals.length > 0) {
+                return [...deals].sort((a, b) => (String(b.id).startsWith('nov_') ? 1 : 0) - (String(a.id).startsWith('nov_') ? 1 : 0));
+            }
             const inStock = products.filter(p => getProductStock(p) > 0);
             return inStock.length > 0 ? inStock.slice(0, 5) : products.slice(0, 5);
         }
@@ -2196,7 +2277,7 @@
                 <div class="deals-ad-header">
                     <div class="deals-ad-pill">
                         <span class="deals-pulse-dot"></span>
-                        <span>🔥 عروض الخصم اليومية</span>
+                        <span>💥 عروض أول الشهر (1 - 3 نوفمبر)</span>
                     </div>
                     <div class="deals-nav-group">
                         <span class="deals-counter-text">${currentDealSlideIdx + 1} / ${deals.length}</span>
@@ -3856,6 +3937,7 @@
                 const defaultCatImages = {
                     grocery: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500',
                     dairy: 'https://images.unsplash.com/photo-1559561853-08451507cbe7?w=500',
+                    frozen: './offers/img_offer_burger_1kg.jpg',
                     fruits: 'https://images.unsplash.com/photo-1610832958506-aa56368176cf?w=500',
                     beverages: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=500',
                     bakery: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500',
@@ -4006,6 +4088,7 @@
             const catMap = {
                 grocery: 'تموين وزيوت',
                 dairy: 'ألبان وأجبان',
+                frozen: 'مجمدات ولحوم',
                 fruits: 'خضار وفواكه',
                 beverages: 'عصائر ومشروبات',
                 bakery: 'مخبوزات',

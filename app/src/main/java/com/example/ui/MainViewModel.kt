@@ -132,6 +132,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         selectedCategory,
         searchQuery
     ) { prodList, cat, query ->
+        val defaultOrderMap = com.example.data.local.DefaultProducts.getList()
+            .mapIndexed { index, p -> p.id to index }
+            .toMap()
         var list = prodList
         if (cat == "deals") {
             list = list.filter { it.isFlashDeal || (it.originalPrice > it.price) }
@@ -142,7 +145,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (cleanQuery.isNotEmpty()) {
             list = list.filter { it.name.lowercase().contains(cleanQuery) }
         }
-        list
+        list.sortedWith(
+            compareBy<Product>(
+                { if (it.id.startsWith("nov_")) 0 else if (it.isFlashDeal || it.originalPrice > it.price) 1 else 2 },
+                { defaultOrderMap[it.id] ?: Int.MAX_VALUE },
+                { it.name }
+            )
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Cart calculations

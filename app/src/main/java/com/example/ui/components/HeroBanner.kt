@@ -58,6 +58,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.CartItem
 import com.example.data.model.Product
+import com.example.util.ProductImageResolver
 import com.example.ui.theme.BrandDark
 import com.example.ui.theme.BrandGreen
 import com.example.ui.theme.BrandRed
@@ -81,7 +82,7 @@ fun HeroBanner(
     val deals = remember(products) {
         val flashDeals = products.filter {
             it.isAvailable && (it.isFlashDeal || it.originalPrice > it.price)
-        }
+        }.sortedByDescending { it.id.startsWith("nov_") }
         if (flashDeals.isNotEmpty()) flashDeals
         else products.filter { it.isAvailable }.take(5)
     }
@@ -143,7 +144,7 @@ fun HeroBanner(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "عروض طازجة يومياً 🔥",
+                                text = "عروض أول الشهر 💥 • 1–3 نوفمبر",
                                 color = BrandYellowBright,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -159,7 +160,7 @@ fun HeroBanner(
                             .testTag("hero_deals_shortcut")
                     ) {
                         Text(
-                            text = "قسم سوبر التوفير ⚡",
+                            text = "صفحة العروض 🔥",
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
@@ -218,7 +219,7 @@ fun HeroBanner(
                                     shape = RoundedCornerShape(999.dp)
                                 ) {
                                     Text(
-                                        text = "🔥 عروض الخصم اليومية",
+                                        text = "💥 عروض أول الشهر (1 - 3 نوفمبر)",
                                         color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Black,
@@ -320,7 +321,7 @@ fun HeroBanner(
                                         ) {
                                             AsyncImage(
                                                 model = ImageRequest.Builder(LocalContext.current)
-                                                    .data(prod.imageUrl)
+                                                    .data(ProductImageResolver.resolve(prod.imageUrl))
                                                     .crossfade(true)
                                                     .build(),
                                                 contentDescription = prod.name,

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.CartItem
+import com.example.util.ProductImageResolver
 import com.example.ui.theme.BrandDark
 import com.example.ui.theme.BrandGreen
 import com.example.ui.theme.BrandRed
@@ -346,7 +347,7 @@ private fun CartItemRow(
         ) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .data(item.product.imageUrl)
+                    .data(ProductImageResolver.resolve(item.product.imageUrl))
                     .crossfade(true)
                     .build(),
                 contentDescription = item.product.name,

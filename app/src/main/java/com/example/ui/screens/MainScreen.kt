@@ -546,6 +546,72 @@ fun MainScreen(
                 }
             }
 
+            // Dedicated First-of-Month Offers Banner ("عروض أول الشهر")
+            item(span = { GridItemSpan(2) }) {
+                val isDealsTab = selectedCategory == "deals"
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(0xFF991B1B),
+                                    BrandRed,
+                                    Color(0xFFEA580C)
+                                )
+                            )
+                        )
+                        .clickable {
+                            viewModel.selectCategory(if (isDealsTab) "all" else "deals")
+                        }
+                        .testTag("first_of_month_offers_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "عروض أول الشهر 💥",
+                                color = Color(0xFFFEF08A),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Text(
+                                text = "سارية من يوم 1 لحد يوم 3 نوفمبر أو حتى نفاذ الكمية ⏳",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 15.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = if (isDealsTab) "كل المنتجات 🛒" else "عرض الكل 🔥",
+                                color = BrandRed,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Section Header & Product Count
             item(span = { GridItemSpan(2) }) {
                 Row(
@@ -557,7 +623,7 @@ fun MainScreen(
                 ) {
                     val activeCatTitle = AvailableCategories.find { it.id == selectedCategory }?.title ?: "المنتجات"
                     Text(
-                        text = "$activeCatTitle المتاحة",
+                        text = if (selectedCategory == "deals") "💥 عروض أول الشهر (1 - 3 نوفمبر)" else "$activeCatTitle المتاحة",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Black,
                         color = BrandDark
