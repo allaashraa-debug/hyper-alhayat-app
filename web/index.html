@@ -999,6 +999,7 @@
         /* Admin Tabs */
         .admin-tabs {
             display: flex;
+            flex-wrap: wrap;
             background: #f1f5f9;
             border-radius: 12px;
             padding: 4px;
@@ -1007,15 +1008,16 @@
         }
 
         .admin-tab {
-            flex: 1;
-            padding: 8px 12px;
+            flex: 1 1 auto;
+            padding: 8px 10px;
             border: none;
             background: transparent;
             font-weight: bold;
-            font-size: 12.5px;
+            font-size: 12px;
             border-radius: 8px;
             cursor: pointer;
             color: var(--text-secondary);
+            white-space: nowrap;
         }
 
         .admin-tab.active {
@@ -1416,10 +1418,13 @@
                         <i class="fa-solid fa-receipt"></i> طلبات الفواتير (<span id="admin-orders-count">0</span>)
                     </button>
                     <button class="admin-tab" id="tab-btn-products" onclick="switchAdminTab('products')">
-                        <i class="fa-solid fa-boxes-stacked"></i> المنتجات والمخزون (<span id="admin-products-count">0</span>)
+                        <i class="fa-solid fa-boxes-stacked"></i> المنتجات (<span id="admin-products-count">0</span>)
+                    </button>
+                    <button class="admin-tab" id="tab-btn-customers" onclick="switchAdminTab('customers')">
+                        <i class="fa-solid fa-users"></i> العملاء (<span id="admin-customers-count">0</span>)
                     </button>
                     <button class="admin-tab" id="tab-btn-reports" onclick="switchAdminTab('reports')">
-                        <i class="fa-solid fa-chart-line"></i> تقارير الأرباح
+                        <i class="fa-solid fa-chart-line"></i> التقارير
                     </button>
                     <button class="admin-tab" id="tab-btn-settings" onclick="switchAdminTab('settings')">
                         <i class="fa-solid fa-gear"></i> الإعدادات والموظفون
@@ -1466,7 +1471,14 @@
                     </div>
                 </div>
 
-                <!-- Tab 3: Reports (Owner ONLY) -->
+                <!-- Tab 3: Customers CRM (Owner ONLY) -->
+                <div id="admin-tab-customers-content" style="display: none;">
+                    <div id="admin-customers-view">
+                        <!-- Rendered by JS -->
+                    </div>
+                </div>
+
+                <!-- Tab 4: Reports (Owner ONLY) -->
                 <div id="admin-tab-reports-content" style="display: none;">
                     <div id="admin-reports-view">
                         <!-- Rendered by JS -->
@@ -3234,6 +3246,10 @@
             staffAccountsList = [];
             const ordCount = document.getElementById('admin-orders-count');
             if (ordCount) ordCount.textContent = '0';
+            const custCount = document.getElementById('admin-customers-count');
+            if (custCount) custCount.textContent = '0';
+            const custView = document.getElementById('admin-customers-view');
+            if (custView) custView.innerHTML = '';
         }
 
         function openAdminPanelModal() {
@@ -3247,6 +3263,7 @@
             const staffBanner = document.getElementById('staff-scope-banner');
             const storeBox = document.getElementById('admin-store-toggle-box');
             const tabOrders = document.getElementById('tab-btn-orders');
+            const tabCustomers = document.getElementById('tab-btn-customers');
             const tabReports = document.getElementById('tab-btn-reports');
             const tabSettings = document.getElementById('tab-btn-settings');
 
@@ -3263,6 +3280,7 @@
             if (staffBanner) staffBanner.style.display = isOwner ? 'none' : 'block';
             if (storeBox) storeBox.style.display = isOwner ? 'flex' : 'none';
             if (tabOrders) tabOrders.style.display = isOwner ? '' : 'none';
+            if (tabCustomers) tabCustomers.style.display = isOwner ? '' : 'none';
             if (tabReports) tabReports.style.display = isOwner ? '' : 'none';
             if (tabSettings) tabSettings.style.display = isOwner ? '' : 'none';
 
@@ -3273,6 +3291,7 @@
                 switchAdminTab('orders');
                 renderAdminOrdersList();
                 renderAdminProductsList();
+                renderAdminCustomersCRM();
                 renderAdminReports();
                 renderStaffList();
             } else {
@@ -3291,14 +3310,19 @@
             }
             document.getElementById('tab-btn-orders').classList.toggle('active', tab === 'orders');
             document.getElementById('tab-btn-products').classList.toggle('active', tab === 'products');
+            const tabCustBtn = document.getElementById('tab-btn-customers');
+            if (tabCustBtn) tabCustBtn.classList.toggle('active', tab === 'customers');
             document.getElementById('tab-btn-reports').classList.toggle('active', tab === 'reports');
             document.getElementById('tab-btn-settings').classList.toggle('active', tab === 'settings');
 
             document.getElementById('admin-tab-orders-content').style.display = tab === 'orders' ? 'block' : 'none';
             document.getElementById('admin-tab-products-content').style.display = tab === 'products' ? 'block' : 'none';
+            const tabCustContent = document.getElementById('admin-tab-customers-content');
+            if (tabCustContent) tabCustContent.style.display = tab === 'customers' ? 'block' : 'none';
             document.getElementById('admin-tab-reports-content').style.display = tab === 'reports' ? 'block' : 'none';
             document.getElementById('admin-tab-settings-content').style.display = tab === 'settings' ? 'block' : 'none';
 
+            if (tab === 'customers') renderAdminCustomersCRM();
             if (tab === 'reports') renderAdminReports();
             if (tab === 'settings') renderStaffList();
         }
@@ -3312,6 +3336,7 @@
                 const countEl = document.getElementById('admin-orders-count');
                 if (countEl) countEl.textContent = adminOrders.length;
                 renderAdminOrdersList();
+                renderAdminCustomersCRM();
                 renderAdminReports();
             }, err => console.warn("Orders listener error:", err));
         }
@@ -4205,6 +4230,409 @@
             }
         }
 
+        // Customer CRM & Product Analytics Helpers (Owner ONLY)
+        let currentCustomerSort = 'top_spent';
+        let currentCustomerSearch = '';
+        let currentCustomerPromoTemplate = 'أهلاً بك يا {الاسم} 🌹\nعروض أول الشهر في هايبر الحياة بدأت 💥 خصومات قوية على البيض والسكر والزيت والأرز ومنتجات البيت 🛒\nاطلب الآن من الموقع أو التطبيق وتوصلك لباب البيت فوراً!';
+
+        const CUSTOMER_PROMO_PRESETS = {
+            monthly: 'أهلاً بك يا {الاسم} 🌹\nعروض أول الشهر في هايبر الحياة بدأت 💥 خصومات قوية على البيض والسكر والزيت والأرز ومنتجات البيت 🛒\nاطلب الآن من الموقع أو التطبيق وتوصلك لباب البيت فوراً!',
+            vip: 'عميلنا المميز {الاسم} 👑\nتقديراً لثقتك الدائمة في هايبر الحياة، جهزنالك أقوى عروض التوفير اليوم وخصومات حصرية على طلباتك المفضلة 🎁🔥'
+        };
+
+        function normalizePhoneKeyWeb(rawPhone) {
+            const digits = String(rawPhone || '').replace(/\D/g, '');
+            if (!digits) return '';
+            if (digits.startsWith('0020') && digits.length >= 14) return '0' + digits.slice(4);
+            if (digits.startsWith('201') && digits.length === 12) return '0' + digits.slice(2);
+            if (digits.startsWith('1') && digits.length === 10) return '0' + digits;
+            return digits;
+        }
+
+        function toWhatsAppDigitsWeb(rawPhone) {
+            const digits = String(rawPhone || '').replace(/\D/g, '');
+            if (!digits) return '';
+            if (digits.startsWith('00')) return digits.slice(2);
+            if (digits.startsWith('20') && digits.length >= 11) return digits;
+            if (digits.startsWith('0')) return '2' + digits;
+            if (digits.startsWith('1') && digits.length === 10) return '20' + digits;
+            return digits;
+        }
+
+        function buildCustomerProfilesWeb(ordersList) {
+            const list = Array.isArray(ordersList) ? ordersList : [];
+            const grouped = new Map();
+            list.forEach(order => {
+                if (!order) return;
+                const phoneKey = normalizePhoneKeyWeb(order.customerPhone) || ('name_' + String(order.customerName || '').trim().toLowerCase());
+                if (!phoneKey || phoneKey === 'name_') return;
+                if (!grouped.has(phoneKey)) grouped.set(phoneKey, []);
+                grouped.get(phoneKey).push(order);
+            });
+
+            const profiles = [];
+            grouped.forEach((custOrders, phoneKey) => {
+                const sortedNewest = [...custOrders].sort((a, b) => (b.createdAtTimestamp || 0) - (a.createdAtTimestamp || 0));
+                const latestOrder = sortedNewest[0];
+                if (!latestOrder) return;
+
+                const validOrders = sortedNewest.filter(o => o.status !== 'cancelled' && o.status !== 'archived');
+                const cancelledCount = sortedNewest.filter(o => o.status === 'cancelled').length;
+
+                const nameObj = sortedNewest.find(o => o.customerName && String(o.customerName).trim());
+                const name = nameObj ? String(nameObj.customerName).trim() : 'عميل';
+
+                const phoneObj = sortedNewest.find(o => o.customerPhone && String(o.customerPhone).trim());
+                const displayPhone = phoneObj ? String(phoneObj.customerPhone).trim() : phoneKey;
+
+                const addrSet = new Set();
+                sortedNewest.forEach(o => {
+                    const addr = String(o.customerAddress || '').trim();
+                    if (addr) addrSet.add(addr);
+                });
+                const allAddresses = Array.from(addrSet);
+
+                const prodMap = new Map();
+                validOrders.forEach(ord => {
+                    parseOrderItems(ord).forEach(item => {
+                        const pName = String(item.name || '').trim();
+                        if (!pName) return;
+                        const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
+                        prodMap.set(pName, (prodMap.get(pName) || 0) + qty);
+                    });
+                });
+                const favoriteProducts = Array.from(prodMap.entries())
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 3)
+                    .map(([pName, qty]) => ({ name: pName, qty }));
+
+                const ordersCount = validOrders.length;
+                const totalSpent = validOrders.reduce((s, o) => s + (Number(o.grandTotal) || 0), 0);
+                const isVip = ordersCount >= 3 || totalSpent >= 1000;
+                const tierLabel = isVip ? 'عميل مميز VIP 👑' : (ordersCount === 2 ? 'عميل متكرر ⭐' : 'عميل جديد 🆕');
+
+                profiles.push({
+                    phoneKey,
+                    displayPhone,
+                    whatsappDigits: toWhatsAppDigitsWeb(displayPhone),
+                    name,
+                    latestAddress: allAddresses[0] || 'غير مسجل',
+                    allAddresses,
+                    ordersCount,
+                    cancelledCount,
+                    totalSpent,
+                    lastOrderTimestamp: Number(latestOrder.createdAtTimestamp) || 0,
+                    favoriteProducts,
+                    isVip,
+                    tierLabel
+                });
+            });
+
+            return profiles.sort((a, b) =>
+                (b.totalSpent - a.totalSpent) ||
+                (b.ordersCount - a.ordersCount) ||
+                (b.lastOrderTimestamp - a.lastOrderTimestamp)
+            );
+        }
+
+        function buildTopProductsWeb(ordersList, limit = 10) {
+            const validOrders = (Array.isArray(ordersList) ? ordersList : [])
+                .filter(o => o && o.status !== 'cancelled' && o.status !== 'archived');
+            const statsMap = new Map();
+
+            validOrders.forEach(order => {
+                const items = parseOrderItems(order);
+                items.forEach(item => {
+                    const pName = String(item.name || '').trim();
+                    if (!pName) return;
+                    const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
+                    const revenue = (Number(item.price) || 0) * qty;
+                    if (!statsMap.has(pName)) {
+                        statsMap.set(pName, { productName: pName, totalQuantity: qty, orderIds: new Set([order.id || Math.random()]), totalRevenue: revenue });
+                    } else {
+                        const entry = statsMap.get(pName);
+                        entry.totalQuantity += qty;
+                        entry.orderIds.add(order.id || Math.random());
+                        entry.totalRevenue += revenue;
+                    }
+                });
+            });
+
+            return Array.from(statsMap.values())
+                .map(entry => ({
+                    productName: entry.productName,
+                    totalQuantity: entry.totalQuantity,
+                    orderCount: entry.orderIds.size,
+                    totalRevenue: entry.totalRevenue
+                }))
+                .sort((a, b) => (b.totalQuantity - a.totalQuantity) || (b.totalRevenue - a.totalRevenue))
+                .slice(0, limit);
+        }
+
+        function getFilteredSortedCustomers() {
+            let list = buildCustomerProfilesWeb(adminOrders);
+            if (currentCustomerSort === 'vip') {
+                list = list.filter(c => c.isVip);
+            }
+            const q = String(currentCustomerSearch || '').trim().toLowerCase();
+            if (q) {
+                list = list.filter(c =>
+                    c.name.toLowerCase().includes(q) ||
+                    c.displayPhone.includes(q) ||
+                    c.phoneKey.includes(q) ||
+                    c.latestAddress.toLowerCase().includes(q) ||
+                    c.favoriteProducts.some(f => f.name.toLowerCase().includes(q))
+                );
+            }
+            if (currentCustomerSort === 'top_orders') {
+                list.sort((a, b) => (b.ordersCount - a.ordersCount) || (b.totalSpent - a.totalSpent));
+            } else if (currentCustomerSort === 'recent') {
+                list.sort((a, b) => b.lastOrderTimestamp - a.lastOrderTimestamp);
+            } else {
+                list.sort((a, b) => (b.totalSpent - a.totalSpent) || (b.ordersCount - a.ordersCount));
+            }
+            return list;
+        }
+
+        function renderAdminCustomersCRM() {
+            const countBadge = document.getElementById('admin-customers-count');
+            const allCustomers = buildCustomerProfilesWeb(adminOrders);
+            if (countBadge) countBadge.textContent = allCustomers.length;
+
+            const container = document.getElementById('admin-customers-view');
+            if (!container || currentAdminRole !== 'owner') return;
+
+            const topProducts = buildTopProductsWeb(adminOrders, 5);
+            const filtered = getFilteredSortedCustomers();
+            const vipCount = allCustomers.filter(c => c.isVip).length;
+            const repeatCount = allCustomers.filter(c => c.ordersCount >= 2).length;
+            const topBuyer = allCustomers[0] || null;
+
+            const topProductsHtml = topProducts.length === 0 ? '' : `
+                <div style="background: #fff1f2; border: 1px solid #fecdd3; border-radius: 14px; padding: 12px; margin-bottom: 12px;">
+                    <div style="font-size: 12.5px; font-weight: 900; color: #9f1239; margin-bottom: 8px;">🔥 أكثر المنتجات طلباً لدى العملاء:</div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                        ${topProducts.map((p, i) => `
+                            <span style="background: white; border: 1px solid #fda4af; border-radius: 8px; padding: 4px 9px; font-size: 11px; font-weight: bold; color: var(--brand-dark);">
+                                ${i + 1}. ${escapeHtml(p.productName)} (${p.totalQuantity} وحدة • ${p.orderCount} طلب)
+                            </span>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+
+            const cardsHtml = filtered.length === 0 ? `
+                <div style="text-align: center; padding: 34px 16px; background: #f8fafc; border-radius: 14px; border: 1px dashed #cbd5e1; color: var(--text-secondary);">
+                    <i class="fa-solid fa-users" style="font-size: 32px; color: #cbd5e1; margin-bottom: 8px;"></i>
+                    <div style="font-weight: bold; font-size: 13px;">
+                        ${allCustomers.length === 0 ? 'لا توجد بيانات عملاء مسجلة بعد — تُحفظ بيانات كل عميل تلقائياً فور إرسال أي طلب' : 'لا يوجد عملاء مطابقون لبحثك الحالي'}
+                    </div>
+                </div>
+            ` : filtered.map((c, idx) => {
+                const rank = idx + 1;
+                const isTop3 = rank <= 3;
+                const lastDate = c.lastOrderTimestamp > 0 ? new Date(c.lastOrderTimestamp).toLocaleDateString('ar-EG') : '-';
+                const favText = c.favoriteProducts.length > 0
+                    ? c.favoriteProducts.map(f => `${escapeHtml(f.name)} (×${f.qty})`).join('، ')
+                    : 'لا توجد بيانات أصناف';
+                const extraAddrNote = c.allAddresses.length > 1
+                    ? `<div style="font-size: 10.5px; color: var(--text-secondary); margin-top: 2px;">(+${c.allAddresses.length - 1} عنوان إضافي مسجل: ${c.allAddresses.slice(1).map(escapeHtml).join(' | ')})</div>`
+                    : '';
+
+                return `
+                    <div style="background: ${isTop3 ? '#fffbeb' : 'white'}; border: 1px solid ${isTop3 ? '#fde68a' : '#e2e8f0'}; border-radius: 14px; padding: 13px; margin-bottom: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px;">
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <span style="background: ${isTop3 ? '#d97706' : 'var(--brand-dark)'}; color: white; font-size: 11px; font-weight: 900; padding: 2px 7px; border-radius: 7px;">#${rank}</span>
+                                <strong style="font-size: 14px; color: var(--brand-dark);">${escapeHtml(c.name)}</strong>
+                            </div>
+                            <span style="background: ${c.isVip ? '#fef3c7' : '#f1f5f9'}; color: ${c.isVip ? '#92400e' : '#475569'}; font-size: 10.5px; font-weight: bold; padding: 3px 9px; border-radius: 999px;">${escapeHtml(c.tierLabel)}</span>
+                        </div>
+                        <div style="font-size: 12px; color: #166534; font-weight: bold; margin-bottom: 4px;">
+                            <i class="fa-brands fa-whatsapp"></i> واتساب/هاتف: ${escapeHtml(c.displayPhone)}
+                        </div>
+                        <div style="font-size: 12px; color: #334155; margin-bottom: 6px;">
+                            <i class="fa-solid fa-location-dot" style="color: var(--brand-red);"></i> العنوان: ${escapeHtml(c.latestAddress)}
+                            ${extraAddrNote}
+                        </div>
+                        <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #f8fafc; border-radius: 8px; padding: 7px 10px; font-size: 11.5px; margin-bottom: 6px;">
+                            <span><strong>🛍️ ${c.ordersCount}</strong> طلب</span>
+                            <span style="color: var(--brand-red); font-weight: 900;">💰 ${c.totalSpent.toFixed(1)} ج.م</span>
+                            <span style="color: var(--text-secondary);">🕒 آخر طلب: ${escapeHtml(lastDate)}</span>
+                        </div>
+                        <div style="font-size: 11.5px; color: #475569; margin-bottom: 9px;">
+                            ⭐ أكثر ما يطلبه: ${favText}
+                        </div>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            <button onclick="sendWhatsAppPromoToCustomer('${escapeHtml(c.phoneKey)}')" style="flex: 2; min-width: 145px; background: #25D366; color: white; border: none; border-radius: 9px; padding: 8px 10px; font-weight: bold; font-size: 12px; cursor: pointer;">
+                                <i class="fa-brands fa-whatsapp"></i> إرسال عرض واتساب
+                            </button>
+                            <a href="tel:${escapeHtml(c.displayPhone)}" style="flex: 1; min-width: 85px; background: #0284c7; color: white; text-decoration: none; border-radius: 9px; padding: 8px 10px; font-weight: bold; font-size: 12px; text-align: center;">
+                                <i class="fa-solid fa-phone"></i> اتصال
+                            </a>
+                            <button onclick="copySingleCustomerInfo('${escapeHtml(c.phoneKey)}')" style="background: #f1f5f9; color: var(--brand-dark); border: 1px solid #cbd5e1; border-radius: 9px; padding: 8px 12px; font-weight: bold; font-size: 12px; cursor: pointer;" title="نسخ بيانات العميل">
+                                <i class="fa-regular fa-copy"></i> نسخ
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            container.innerHTML = `
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 12px;">
+                    <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 14px; padding: 11px;">
+                        <div style="font-size: 11px; font-weight: bold; color: #1d4ed8;">إجمالي العملاء المسجلين 👥</div>
+                        <div style="font-size: 20px; font-weight: 900; color: var(--brand-dark);">${allCustomers.length} عميل</div>
+                        <small style="color: var(--text-secondary);">متكررو الشراء: ${repeatCount}</small>
+                    </div>
+                    <div style="background: #fef3c7; border: 1px solid #fde68a; border-radius: 14px; padding: 11px;">
+                        <div style="font-size: 11px; font-weight: bold; color: #92400e;">عملاء VIP والأكثر شراءً 👑</div>
+                        <div style="font-size: 20px; font-weight: 900; color: #78350f;">${vipCount} عميل VIP</div>
+                        <small style="color: #92400e;">${topBuyer ? `الأعلى: ${escapeHtml(topBuyer.name)} (${topBuyer.totalSpent.toFixed(0)} ج.م)` : 'بانتظار الطلبات'}</small>
+                    </div>
+                </div>
+
+                ${topProductsHtml}
+
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 12px; margin-bottom: 12px;">
+                    <div style="font-size: 13px; font-weight: 900; color: #166534; margin-bottom: 6px;">
+                        <i class="fa-solid fa-bullhorn"></i> تجهيز رسالة العروض والإعلانات للعملاء (واتساب)
+                    </div>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
+                        <button type="button" onclick="applyPromoPreset('monthly')" style="background: white; border: 1px solid #86efac; color: #166534; border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: bold; cursor: pointer;">قالب عروض الشهر 💥</button>
+                        <button type="button" onclick="applyPromoPreset('vip')" style="background: white; border: 1px solid #fcd34d; color: #92400e; border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: bold; cursor: pointer;">قالب عملاء VIP 👑</button>
+                    </div>
+                    <textarea id="customers-promo-msg" rows="3" oninput="currentCustomerPromoTemplate = this.value" placeholder="اكتب نص العرض... يمكنك استخدام {الاسم} ليظهر اسم كل عميل تلقائياً" style="width: 100%; padding: 9px 11px; border: 1.5px solid #86efac; border-radius: 10px; font-size: 12px; font-family: inherit; background: white; margin-bottom: 8px;">${escapeHtml(currentCustomerPromoTemplate)}</textarea>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button type="button" onclick="copyAllCustomerWhatsApps()" style="flex: 1; min-width: 155px; background: white; color: #166534; border: 1.5px solid #16a34a; border-radius: 10px; padding: 8px 12px; font-weight: bold; font-size: 12px; cursor: pointer;">
+                            <i class="fa-regular fa-copy"></i> نسخ كل أرقام الواتساب (${filtered.length})
+                        </button>
+                        <button type="button" onclick="exportCustomersCsvWeb()" style="flex: 1; min-width: 155px; background: var(--brand-dark); color: white; border: none; border-radius: 10px; padding: 8px 12px; font-weight: bold; font-size: 12px; cursor: pointer;">
+                            <i class="fa-solid fa-file-csv"></i> تصدير ملف العملاء (Excel / CSV)
+                        </button>
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 12px;">
+                    <input type="text" id="admin-customers-search" value="${escapeHtml(currentCustomerSearch)}" oninput="setCustomerSearchWeb(this.value)" placeholder="🔍 ابحث بالاسم، رقم الواتساب، العنوان، أو المنتج المفضل..." style="width: 100%; padding: 9px 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 12.5px; margin-bottom: 8px;">
+                    <div style="display: flex; gap: 6px; overflow-x: auto;">
+                        <button class="cat-chip ${currentCustomerSort === 'top_spent' ? 'active' : ''}" onclick="setCustomerSortWeb('top_spent')">الأكثر شراءً 💰</button>
+                        <button class="cat-chip ${currentCustomerSort === 'top_orders' ? 'active' : ''}" onclick="setCustomerSortWeb('top_orders')">الأكثر طلبات 🔁</button>
+                        <button class="cat-chip ${currentCustomerSort === 'recent' ? 'active' : ''}" onclick="setCustomerSortWeb('recent')">الأحدث طلباً 🕒</button>
+                        <button class="cat-chip ${currentCustomerSort === 'vip' ? 'active' : ''}" onclick="setCustomerSortWeb('vip')">عملاء VIP 👑</button>
+                    </div>
+                </div>
+
+                <div>${cardsHtml}</div>
+            `;
+        }
+
+        function setCustomerSortWeb(sortKey) {
+            currentCustomerSort = sortKey;
+            renderAdminCustomersCRM();
+        }
+
+        function setCustomerSearchWeb(val) {
+            currentCustomerSearch = val || '';
+            const prevPos = document.getElementById('admin-customers-search')?.selectionStart || currentCustomerSearch.length;
+            renderAdminCustomersCRM();
+            const inp = document.getElementById('admin-customers-search');
+            if (inp) {
+                inp.focus();
+                try { inp.setSelectionRange(prevPos, prevPos); } catch (_) {}
+            }
+        }
+
+        function applyPromoPreset(presetKey) {
+            currentCustomerPromoTemplate = CUSTOMER_PROMO_PRESETS[presetKey] || CUSTOMER_PROMO_PRESETS.monthly;
+            const ta = document.getElementById('customers-promo-msg');
+            if (ta) ta.value = currentCustomerPromoTemplate;
+        }
+
+        function personalizeOfferTextWeb(template, customerName) {
+            const cleanName = String(customerName || '').trim() || 'عميلنا العزيز';
+            if (String(template || '').includes('{الاسم}')) {
+                return String(template).replace(/\{الاسم\}/g, cleanName);
+            }
+            return `أهلاً بك يا ${cleanName} 🌹\n${template || ''}`;
+        }
+
+        function sendWhatsAppPromoToCustomer(phoneKey) {
+            const customer = buildCustomerProfilesWeb(adminOrders).find(c => c.phoneKey === phoneKey);
+            if (!customer || !customer.whatsappDigits) {
+                alert('رقم الواتساب غير صالح لهذا العميل');
+                return;
+            }
+            const ta = document.getElementById('customers-promo-msg');
+            const template = (ta && ta.value.trim()) ? ta.value : currentCustomerPromoTemplate;
+            const message = personalizeOfferTextWeb(template, customer.name);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(message).catch(() => {});
+            }
+            const url = `https://wa.me/${customer.whatsappDigits}?text=${encodeURIComponent(message)}`;
+            window.open(url, '_blank', 'noopener');
+        }
+
+        function copySingleCustomerInfo(phoneKey) {
+            const c = buildCustomerProfilesWeb(adminOrders).find(item => item.phoneKey === phoneKey);
+            if (!c) return;
+            const text = `👤 الاسم: ${c.name}\n📞 الهاتف/واتساب: ${c.displayPhone}\n📍 العنوان: ${c.latestAddress}\n🛍️ عدد الطلبات: ${c.ordersCount} | إجمالي المشتريات: ${c.totalSpent.toFixed(2)} ج.م`;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(() => alert('تم نسخ بيانات العميل للحافظة 📋'));
+            } else {
+                prompt('انسخ بيانات العميل:', text);
+            }
+        }
+
+        function copyAllCustomerWhatsApps() {
+            const list = getFilteredSortedCustomers();
+            const numbers = Array.from(new Set(list.map(c => c.displayPhone).filter(Boolean)));
+            if (numbers.length === 0) {
+                alert('لا توجد أرقام عملاء لنسخها حالياً');
+                return;
+            }
+            const joined = numbers.join('\n');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(joined).then(() => alert(`تم نسخ ${numbers.length} رقم واتساب للحافظة بنجاح 📋`));
+            } else {
+                prompt('انسخ أرقام العملاء:', joined);
+            }
+        }
+
+        function exportCustomersCsvWeb() {
+            const list = getFilteredSortedCustomers();
+            if (list.length === 0) {
+                alert('لا توجد بيانات عملاء لتصديرها حالياً');
+                return;
+            }
+            const csvEsc = v => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
+            const rows = ['الاسم,رقم الهاتف,رقم الواتساب,العنوان,عدد الطلبات,إجمالي المشتريات (ج.م),التصنيف,أكثر المنتجات طلباً,آخر طلب'];
+            list.forEach(c => {
+                const favs = c.favoriteProducts.map(f => `${f.name} (${f.qty})`).join(' | ');
+                const dt = c.lastOrderTimestamp > 0 ? new Date(c.lastOrderTimestamp).toLocaleString('en-GB') : '';
+                rows.push([
+                    csvEsc(c.name),
+                    csvEsc(c.displayPhone),
+                    csvEsc(c.whatsappDigits),
+                    csvEsc(c.allAddresses.join(' / ') || c.latestAddress),
+                    c.ordersCount,
+                    c.totalSpent.toFixed(2),
+                    csvEsc(c.tierLabel),
+                    csvEsc(favs),
+                    csvEsc(dt)
+                ].join(','));
+            });
+            const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `hyper_alhayat_customers_${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
         // Admin Reports
         function renderAdminReports() {
             const reportsDiv = document.getElementById('admin-reports-view');
@@ -4218,6 +4646,42 @@
             const todayOrders = activeSalesOrders.filter(o => now - (o.createdAtTimestamp || 0) < oneDay);
             const todayRev = todayOrders.reduce((sum, o) => sum + (o.grandTotal || 0), 0);
             const aov = activeSalesOrders.length > 0 ? (totalRev / activeSalesOrders.length) : 0;
+
+            const topProducts = buildTopProductsWeb(adminOrders, 10);
+            const topBuyers = buildCustomerProfilesWeb(adminOrders).slice(0, 5);
+            const cashCount = activeSalesOrders.filter(o => o.paymentMethod !== 'card').length;
+            const cardCount = activeSalesOrders.length - cashCount;
+            const cashPercent = activeSalesOrders.length > 0 ? Math.round((cashCount / activeSalesOrders.length) * 100) : 0;
+            const maxProdQty = topProducts.length > 0 ? Math.max(...topProducts.map(p => p.totalQuantity), 1) : 1;
+
+            const topProductsSection = topProducts.length === 0
+                ? '<p style="font-size: 12px; color: var(--text-secondary);">لا توجد مبيعات مسجلة حتى الآن لحساب أكثر المنتجات طلباً</p>'
+                : topProducts.map((stat, idx) => {
+                    const pct = Math.max(5, Math.min(100, Math.round((stat.totalQuantity / maxProdQty) * 100)));
+                    return `
+                        <div style="margin-bottom: 9px;">
+                            <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; gap: 8px;">
+                                <strong style="color: var(--brand-dark);">${idx + 1}. ${escapeHtml(stat.productName)}</strong>
+                                <span style="color: var(--brand-red); font-weight: bold; white-space: nowrap;">${stat.totalQuantity} وحدة • ${stat.orderCount} طلب (${stat.totalRevenue.toFixed(0)} ج.م)</span>
+                            </div>
+                            <div style="height: 6px; background: #f1f5f9; border-radius: 4px; overflow: hidden;">
+                                <div style="width: ${pct}%; height: 100%; background: var(--brand-red); border-radius: 4px;"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+            const topBuyersSection = topBuyers.length === 0
+                ? '<p style="font-size: 12px; color: var(--text-secondary);">لا توجد بيانات عملاء كافية بعد</p>'
+                : topBuyers.map((b, idx) => `
+                    <div style="display: flex; justify-content: space-between; align-items: center; background: white; border: 1px solid #fde68a; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px;">
+                        <div>
+                            <div style="font-size: 12.5px; font-weight: bold; color: var(--brand-dark);">${idx + 1}. ${escapeHtml(b.name)}</div>
+                            <div style="font-size: 11px; color: var(--text-secondary);">📞 ${escapeHtml(b.displayPhone)} • ${b.ordersCount} طلب</div>
+                        </div>
+                        <div style="font-size: 12.5px; font-weight: 900; color: #15803d;">${b.totalSpent.toFixed(1)} ج.م</div>
+                    </div>
+                `).join('');
 
             reportsDiv.innerHTML = `
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;">
@@ -4239,10 +4703,23 @@
                 </div>
 
                 <div style="background: white; border: 1px solid var(--card-border); border-radius: 14px; padding: 14px; margin-bottom: 14px;">
-                    <h4 style="font-size: 14px; margin-bottom: 8px;">ساعات الذروة ونسبة الدفع</h4>
-                    <p style="font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
-                        • ساعات الذروة الأكثر نشاطاً: <strong>الفترة المسائية (٤:٠٠ م - ١١:٠٠ م)</strong><br>
-                        • طريقة الدفع الأكثر استخداماً: <strong>كاش عند الاستلام (٨٥٪)</strong>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <h4 style="font-size: 14px; margin: 0;">🔥 أكثر 10 منتجات طلباً ومبيعاً</h4>
+                        <span style="font-size: 11px; color: var(--text-secondary);">مرتبة حسب عدد الوحدات</span>
+                    </div>
+                    ${topProductsSection}
+                </div>
+
+                <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 14px; margin-bottom: 14px;">
+                    <h4 style="font-size: 14px; color: #92400e; margin-bottom: 10px;">🏆 أكثر 5 عملاء شراءً وإنفاقاً</h4>
+                    ${topBuyersSection}
+                </div>
+
+                <div style="background: #f8fafc; border: 1px solid var(--card-border); border-radius: 14px; padding: 14px;">
+                    <h4 style="font-size: 14px; margin-bottom: 8px;">توزيع طرق الدفع وحالة الطلبات</h4>
+                    <p style="font-size: 13px; color: var(--text-secondary); line-height: 1.7;">
+                        • طريقة الدفع: <strong>${activeSalesOrders.length > 0 ? `${cashPercent}% كاش (${cashCount}) • ${100 - cashPercent}% بطاقة (${cardCount})` : 'لا توجد طلبات فعالة بعد'}</strong><br>
+                        • إجمالي العملاء المسجلين: <strong>${buildCustomerProfilesWeb(adminOrders).length} عميل</strong> (يمكنك مراسلتهم بالعروض من تبويب <strong>العملاء</strong>)
                     </p>
                 </div>
             `;

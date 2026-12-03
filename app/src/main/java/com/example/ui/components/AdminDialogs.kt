@@ -71,6 +71,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -79,6 +80,7 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.example.util.CustomerAnalyticsHelper
 import com.example.util.ReceiptPrinterHelper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -407,7 +409,8 @@ fun AdminPanelDialog(
     onToggleStoreOpen: (Boolean) -> Unit = {}
 ) {
     val isOwner = adminRole == AdminRole.OWNER_ADMIN
-    val safeTab = activeTab.coerceIn(0, 3)
+    val safeTab = activeTab.coerceIn(0, 4)
+    val customersCount = remember(orders) { CustomerAnalyticsHelper.buildCustomerProfiles(orders).size }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -563,9 +566,10 @@ fun AdminPanelDialog(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Owner Tabs: Products, Orders, Reports, Settings
-                    TabRow(
+                    // Owner Tabs: Products, Orders, Customers CRM, Reports, Settings
+                    ScrollableTabRow(
                         selectedTabIndex = safeTab,
+                        edgePadding = 4.dp,
                         containerColor = Color(0xFFF3F4F6),
                         contentColor = BrandGreen,
                         indicator = { tabPositions ->
@@ -583,7 +587,7 @@ fun AdminPanelDialog(
                                 Text(
                                     "المنتجات 📦",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.sp,
                                     color = if (safeTab == 0) BrandGreen else BrandDark
                                 )
                             }
@@ -595,7 +599,7 @@ fun AdminPanelDialog(
                                 Text(
                                     "الطلبات (${orders.size}) 🧾",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.sp,
                                     color = if (safeTab == 1) BrandGreen else BrandDark
                                 )
                             }
@@ -603,11 +607,12 @@ fun AdminPanelDialog(
                         Tab(
                             selected = safeTab == 2,
                             onClick = { onTabSelected(2) },
+                            modifier = Modifier.testTag("admin_customers_tab_button"),
                             text = {
                                 Text(
-                                    "التقارير 📊",
+                                    "العملاء ($customersCount) 👥",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.sp,
                                     color = if (safeTab == 2) BrandGreen else BrandDark
                                 )
                             }
@@ -617,10 +622,22 @@ fun AdminPanelDialog(
                             onClick = { onTabSelected(3) },
                             text = {
                                 Text(
+                                    "التقارير 📊",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = if (safeTab == 3) BrandGreen else BrandDark
+                                )
+                            }
+                        )
+                        Tab(
+                            selected = safeTab == 4,
+                            onClick = { onTabSelected(4) },
+                            text = {
+                                Text(
                                     "الإعدادات ⚙️",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.5.sp,
-                                    color = if (safeTab == 3) BrandGreen else BrandDark
+                                    fontSize = 11.sp,
+                                    color = if (safeTab == 4) BrandGreen else BrandDark
                                 )
                             }
                         )
@@ -646,12 +663,15 @@ fun AdminPanelDialog(
                             )
                         }
                         2 -> {
+                            AdminCustomersTab(orders = orders)
+                        }
+                        3 -> {
                             AdminReportsTab(
                                 orders = orders,
                                 products = products
                             )
                         }
-                        3 -> {
+                        4 -> {
                             AdminSettingsTab(
                                 ownerEmail = ownerEmail,
                                 staffAccounts = staffAccounts,
@@ -1556,21 +1576,14 @@ private fun AdminReportsTab(
     val monthOrders = activeOrders.filter { now - it.createdAtTimestamp < oneMonthMs }
     val monthRevenue = monthOrders.sumOf { it.grandTotal }
 
-    // Top selling items (excluding cancelled & archived)
-    val itemsList = activeOrders.flatMap { it.getItems() }
-    val topSelling = itemsList.groupBy { it.name }
-        .map { (name, list) ->
-            val totalQty = list.sumOf { it.quantity }
-            val totalSales = list.sumOf { it.price * it.quantity }
-            Triple(name, totalQty, totalSales)
-        }
-        .sortedByDescending { it.second }
-        .take(5)
+    // Top 10 selling & requested items (excluding cancelled & archived)
+    val topSelling = remember(orders) { CustomerAnalyticsHelper.buildTopProducts(orders, limit = 10) }
+    val topBuyers = remember(orders) { CustomerAnalyticsHelper.buildCustomerProfiles(orders).take(5) }
 
     // Payment methods breakdown
     val cashCount = activeOrders.count { it.paymentMethod == "cash" }
     val cardCount = activeOrders.count { it.paymentMethod == "card" }
-    val cashPercent = if (totalOrdersCount > 0) (cashCount.toFloat() / totalOrdersCount) else 0.85f
+    val cashPercent = if (totalOrdersCount > 0) (cashCount.toFloat() / totalOrdersCount) else 0f
 
     Column(
         modifier = Modifier
@@ -1659,7 +1672,7 @@ private fun AdminReportsTab(
             }
         }
 
-        // Top Selling Products Card
+        // Top 10 Selling & Requested Products Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -1673,13 +1686,13 @@ private fun AdminReportsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "🔥 أكثر 5 منتجات مبيعاً وطلباً",
+                        text = "🔥 أكثر 10 منتجات مبيعاً وطلباً",
                         fontWeight = FontWeight.Black,
                         fontSize = 13.sp,
                         color = BrandDark
                     )
                     Text(
-                        text = "مرتبة حسب الكمية",
+                        text = "بالوحدة وعدد الطلبات",
                         fontSize = 10.sp,
                         color = TextSecondary
                     )
@@ -1688,29 +1701,30 @@ private fun AdminReportsTab(
                 if (topSelling.isEmpty()) {
                     Text("لا توجد مبيعات مسجلة حتى الآن لحساب أكثر المنتجات مبيعاً", fontSize = 11.sp, color = TextSecondary)
                 } else {
-                    val maxQty = topSelling.maxOf { it.second }.coerceAtLeast(1)
-                    topSelling.forEachIndexed { index, (name, qty, sales) ->
+                    val maxQty = topSelling.maxOf { it.totalQuantity }.coerceAtLeast(1)
+                    topSelling.forEachIndexed { index, stat ->
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "${index + 1}. $name",
-                                    fontSize = 12.sp,
+                                    text = "${index + 1}. ${stat.productName}",
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = BrandDark
+                                    color = BrandDark,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    text = "$qty قطعة (${String.format(Locale.US, "%.0f", sales)} ج.م)",
-                                    fontSize = 11.sp,
+                                    text = "${stat.totalQuantity} وحدة • ${stat.orderCount} طلب (${String.format(Locale.US, "%.0f", stat.totalRevenue)} ج.م)",
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = BrandRed
                                 )
                             }
                             Spacer(modifier = Modifier.height(3.dp))
                             LinearProgressIndicator(
-                                progress = { (qty.toFloat() / maxQty).coerceIn(0.05f, 1f) },
+                                progress = { (stat.totalQuantity.toFloat() / maxQty).coerceIn(0.05f, 1f) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
@@ -1724,7 +1738,58 @@ private fun AdminReportsTab(
             }
         }
 
-        // Peak Ordering Hours & Payment Distribution
+        // Top 5 Customers Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+            border = BorderStroke(1.dp, Color(0xFFFDE68A))
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "🏆 أكثر 5 عملاء شراءً وإنفاقاً",
+                    fontWeight = FontWeight.Black,
+                    fontSize = 13.sp,
+                    color = Color(0xFF92400E)
+                )
+                if (topBuyers.isEmpty()) {
+                    Text("لا توجد بيانات عملاء كافية بعد", fontSize = 11.sp, color = TextSecondary)
+                } else {
+                    topBuyers.forEachIndexed { idx, buyer ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color.White, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${idx + 1}. ${buyer.name}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BrandDark
+                                )
+                                Text(
+                                    text = "📞 ${buyer.displayPhone} • ${buyer.ordersCount} طلب",
+                                    fontSize = 10.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                            Text(
+                                text = "${String.format(Locale.US, "%.1f", buyer.totalSpent)} ج.م",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black,
+                                color = BrandGreen
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Payment Distribution & Order Status
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -1733,20 +1798,24 @@ private fun AdminReportsTab(
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "⏰ ساعات الذروة وتوزيع الدفع",
+                    text = "📊 توزيع طرق الدفع وحالة الطلبات",
                     fontWeight = FontWeight.Black,
                     fontSize = 13.sp,
                     color = BrandDark
                 )
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("ساعات الذروة الأكثر طلباً:", fontSize = 11.sp, color = Color(0xFF4B5563))
-                    Text("الفترة المسائية (٤ م - ١١ م) 🔥", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BrandDark)
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("نسبة الدفع كاش عند الاستلام:", fontSize = 11.sp, color = Color(0xFF4B5563))
-                    Text("${(cashPercent * 100).toInt()}% كاش مقابل ${((1f - cashPercent) * 100).toInt()}% بطاقة", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BrandGreen)
+                    Text("نسبة الدفع كاش مقابل البطاقة:", fontSize = 11.sp, color = Color(0xFF4B5563))
+                    Text(
+                        text = if (totalOrdersCount > 0) {
+                            "${(cashPercent * 100).toInt()}% كاش ($cashCount) • ${100 - (cashPercent * 100).toInt()}% بطاقة ($cardCount)"
+                        } else {
+                            "لا توجد طلبات فعالة بعد"
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandGreen
+                    )
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
