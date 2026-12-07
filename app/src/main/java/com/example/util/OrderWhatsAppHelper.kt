@@ -16,6 +16,26 @@ import java.util.Locale
 object OrderWhatsAppHelper {
     const val STORE_PHONE = "201002047073"
 
+    fun buildCustomerConfirmMessage(order: Order): String {
+        val customerName = order.customerName.trim().ifBlank { "عميلنا العزيز" }
+        return "أهلاً بك يا $customerName 🌹\n" +
+            "✅ تم استلام ومراجعة طلبك رقم #${order.id} في هايبر الحياة بنجاح\n" +
+            "💰 الإجمالي: ${String.format(Locale.US, "%.2f", order.grandTotal)} ج.م\n" +
+            "📦 جاري الآن تجهيز طلبك وإرساله إليك في أسرع وقت 🛵"
+    }
+
+    fun getCustomerConfirmationLink(order: Order): String? {
+        val waDigits = CustomerAnalyticsHelper.toWhatsAppNumber(order.customerPhone)
+        if (waDigits.isBlank()) return null
+        val confirmMessage = buildCustomerConfirmMessage(order)
+        val encodedConfirm = try {
+            URLEncoder.encode(confirmMessage, StandardCharsets.UTF_8.toString()).replace("+", "%20")
+        } catch (_: Exception) {
+            confirmMessage
+        }
+        return "https://wa.me/$waDigits?text=$encodedConfirm"
+    }
+
     fun formatOrderMessage(order: Order): String {
         val dateFormat = SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale("ar", "EG"))
         val dateStr = dateFormat.format(Date(order.createdAtTimestamp))
@@ -40,6 +60,14 @@ object OrderWhatsAppHelper {
         sb.append("🚚 *رسوم التوصيل:* ${if (order.deliveryFee == 0.0) "مجاني 🎉" else "${String.format(Locale.US, "%.2f", order.deliveryFee)} ج.م"}\n")
         sb.append("💵 *الإجمالي الكلي:* ${String.format(Locale.US, "%.2f", order.grandTotal)} ج.م\n")
 
+        val confirmLink = getCustomerConfirmationLink(order)
+        if (!confirmLink.isNullOrBlank()) {
+            sb.append("\n━━━━━━━━━━━━━━\n")
+            sb.append("✅ *تأكيد الطلب (خاص بموظف المتجر):*\n")
+            sb.append("اضغط على الرابط لإبلاغ العميل بتأكيد الطلب وجاري التجهيز:\n")
+            sb.append(confirmLink)
+        }
+
         return sb.toString()
     }
 
@@ -47,7 +75,7 @@ object OrderWhatsAppHelper {
         val message = formatOrderMessage(order)
         val targetPhone = (customPhone ?: STORE_PHONE).replace("+", "").replace(" ", "").trim()
         val encodedMsg = try {
-            URLEncoder.encode(message, StandardCharsets.UTF_8.toString())
+            URLEncoder.encode(message, StandardCharsets.UTF_8.toString()).replace("+", "%20")
         } catch (e: Exception) {
             message
         }
@@ -82,7 +110,7 @@ object OrderWhatsAppHelper {
         clipboard.setPrimaryClip(clip)
 
         val encodedMsg = try {
-            URLEncoder.encode(message, StandardCharsets.UTF_8.toString())
+            URLEncoder.encode(message, StandardCharsets.UTF_8.toString()).replace("+", "%20")
         } catch (e: Exception) {
             message
         }

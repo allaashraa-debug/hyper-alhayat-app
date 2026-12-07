@@ -2732,10 +2732,30 @@
             window.open(waUrl, '_blank');
         }
 
+        function buildCustomerConfirmMessageWeb(order) {
+            const customerName = String((order && order.customerName) || '').trim() || 'عميلنا العزيز';
+            const totalStr = Number((order && order.grandTotal) || 0).toFixed(2);
+            return `أهلاً بك يا ${customerName} 🌹\n` +
+                   `✅ تم استلام ومراجعة طلبك رقم #${(order && order.id) || ''} في هايبر الحياة بنجاح\n` +
+                   `💰 الإجمالي: ${totalStr} ج.م\n` +
+                   `📦 جاري الآن تجهيز طلبك وإرساله إليك في أسرع وقت 🛵`;
+        }
+
+        function getCustomerConfirmationLinkWeb(order) {
+            const waDigits = toWhatsAppDigitsWeb(order && order.customerPhone);
+            if (!waDigits) return '';
+            const confirmMsg = buildCustomerConfirmMessageWeb(order);
+            return `https://wa.me/${waDigits}?text=${encodeURIComponent(confirmMsg)}`;
+        }
+
         function formatWhatsAppOrderMessage(order) {
             const items = parseOrderItems(order);
             const itemsStr = items.map(i => `• ${i.name} (${i.weight}) × ${i.quantity} = ${(i.price * i.quantity).toFixed(2)} ج.م`).join('\n');
             const payStr = order.paymentMethod === 'card' ? 'بطاقة بنكية / فيزا 💳' : 'كاش عند الاستلام 💵';
+            const confirmLink = getCustomerConfirmationLinkWeb(order);
+            const confirmSection = confirmLink
+                ? `\n------------------------------\n✅ *تأكيد الطلب (خاص بموظف المتجر):*\nاضغط على الرابط لإبلاغ العميل بتأكيد الطلب وجاري التجهيز:\n${confirmLink}`
+                : '';
             
             return `🛒 *طلب شراء جديد من هايبر الحياة (الويب)* 🛒\n` +
                    `==============================\n` +
@@ -2752,7 +2772,7 @@
                    `خدمة التوصيل: ${order.deliveryFee === 0 ? 'مجاناً 🎁' : order.deliveryFee.toFixed(2) + ' ج.م'}\n` +
                    `💰 *الإجمالي الصافي:* ${order.grandTotal.toFixed(2)} ج.م\n` +
                    `==============================\n` +
-                   `شكراً لتسوقكم من هايبر الحياة!`;
+                   `شكراً لتسوقكم من هايبر الحياة!${confirmSection}`;
         }
 
         function saveOrderToLocalHistory(order) {
@@ -3597,8 +3617,8 @@
                             <a href="tel:${waPhone}" class="top-bar-btn" style="background: #0284c7;">
                                 <i class="fa-solid fa-phone"></i> اتصال
                             </a>
-                            <a href="https://wa.me/2${waPhone}" target="_blank" rel="noopener noreferrer" class="top-bar-btn" style="background: #10b981;">
-                                <i class="fa-brands fa-whatsapp"></i> واتساب العميل
+                            <a href="${escapeHtml(getCustomerConfirmationLinkWeb(order) || ('https://wa.me/2' + waPhone))}" target="_blank" rel="noopener noreferrer" class="top-bar-btn" style="background: #10b981;">
+                                <i class="fa-brands fa-whatsapp"></i> تأكيد وإبلاغ العميل واتساب
                             </a>
                             <button onclick="printThermalReceiptById('${safeId}')" class="top-bar-btn" style="background: var(--brand-dark);">
                                 <i class="fa-solid fa-print"></i> طباعة البون (POS)

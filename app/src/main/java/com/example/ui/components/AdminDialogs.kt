@@ -1184,8 +1184,13 @@ private fun AdminOrdersTab(
                             }
                         },
                         onWhatsAppCustomer = {
-                            val msg = "أهلاً بك يا ${order.customerName}، تم استلام طلبك رقم #${order.id} من هايبر الحياة بقيمة ${String.format(Locale.US, "%.2f", order.grandTotal)} ج.م وجاري تجهيزه للتوصيل 🛵"
-                            val uri = Uri.parse("https://api.whatsapp.com/send?phone=2${order.customerPhone}&text=${Uri.encode(msg)}")
+                            val waDigits = CustomerAnalyticsHelper.toWhatsAppNumber(order.customerPhone)
+                            val confirmMsg = OrderWhatsAppHelper.buildCustomerConfirmMessage(order)
+                            val uri = if (waDigits.isNotBlank()) {
+                                Uri.parse("https://api.whatsapp.com/send?phone=$waDigits&text=${Uri.encode(confirmMsg)}")
+                            } else {
+                                Uri.parse("https://api.whatsapp.com/send?phone=2${order.customerPhone}&text=${Uri.encode(confirmMsg)}")
+                            }
                             try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, uri).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
                             } catch (e: Exception) {

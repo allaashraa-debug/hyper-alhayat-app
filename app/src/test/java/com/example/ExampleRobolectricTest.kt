@@ -52,6 +52,13 @@ class ExampleMarketUnitTest {
         assertTrue(waMessage.contains("ORD-123456"))
         assertTrue(waMessage.contains("أحمد محمد"))
         assertTrue(waMessage.contains("123.00 ج.م"))
+        assertTrue(waMessage.contains("تأكيد الطلب"))
+        assertTrue(waMessage.contains("https://wa.me/201012345678?text="))
+
+        val confirmMsg = OrderWhatsAppHelper.buildCustomerConfirmMessage(order)
+        assertTrue(confirmMsg.contains("أحمد محمد"))
+        assertTrue(confirmMsg.contains("ORD-123456"))
+        assertTrue(confirmMsg.contains("جاري الآن تجهيز طلبك"))
     }
 
     @Test
