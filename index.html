@@ -1491,7 +1491,7 @@
                         <div style="font-weight: 900; font-size: 14px; color: #166534; margin-bottom: 4px;">
                             <i class="fa-solid fa-crown"></i> حساب مالك المتجر الرئيسي
                         </div>
-                        <div style="font-size: 12.5px; font-weight: bold; color: #15803d;">allaashr.aa@gmail.com</div>
+                        <div id="settings-owner-email-display" style="font-size: 12.5px; font-weight: bold; color: #15803d;">حساب المدير المعتمد 🔒</div>
                         <small style="color: #166534; font-size: 11px;">تم إغلاق قراءة الطلبات عن العملاء والموظفين، وحصرها في حساب المدير فقط 🔒</small>
                     </div>
 
@@ -1626,13 +1626,15 @@
             collection,
             doc,
             getDoc,
+            getDocs,
             setDoc,
             updateDoc,
             deleteDoc,
             runTransaction,
             onSnapshot,
             query,
-            orderBy
+            orderBy,
+            limit
         } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
         import {
             getAuth,
@@ -1708,6 +1710,7 @@
                     const colRef = collection(rawDb, colName);
                     return {
                         doc: (docId) => makeDocRef(colName, docId),
+                        get: () => getDocs(colRef),
                         orderBy: (field, dir = 'asc') => makeQueryWrapper(query(colRef, orderBy(field, dir))),
                         onSnapshot: (onNext, onError) => makeQueryWrapper(colRef).onSnapshot(onNext, onError)
                     };
@@ -1716,6 +1719,16 @@
 
             window.firebaseAuthBridge = {
                 getCurrentUser: () => mainAuth.currentUser,
+                verifyOwnerAccess: async () => {
+                    const u = mainAuth.currentUser;
+                    if (!u || !u.emailVerified) return false;
+                    try {
+                        await getDocs(query(collection(rawDb, 'admins'), limit(1)));
+                        return true;
+                    } catch (_) {
+                        return false;
+                    }
+                },
                 signInWithGoogle: async () => {
                     const provider = new GoogleAuthProvider();
                     provider.setCustomParameters({ prompt: 'select_account' });
@@ -1820,7 +1833,7 @@
             { id: "cleaning", title: "منظفات", emoji: "🧹" }
         ];
 
-        const OWNER_ADMIN_EMAIL = "allaashr.aa@gmail.com";
+        // Owner verification is enforced strictly server-side by Firebase Security Rules.
 
         // Security & Sanitization Helpers
         function escapeHtml(val) {
@@ -1948,8 +1961,10 @@
                 updateTopAdminButtonUI();
                 return;
             }
-            const email = (user.email || '').trim().toLowerCase();
-            if (email === OWNER_ADMIN_EMAIL && user.emailVerified) {
+            const isOwner = (user.emailVerified && window.firebaseAuthBridge && typeof window.firebaseAuthBridge.verifyOwnerAccess === 'function')
+                ? await window.firebaseAuthBridge.verifyOwnerAccess()
+                : false;
+            if (isOwner) {
                 currentAdminRole = 'owner';
                 currentStaffProfile = null;
                 listenToLiveOrders();
@@ -3109,12 +3124,16 @@
             }
             try {
                 let user = currentAuthUser;
-                const email = user && user.email ? user.email.trim().toLowerCase() : '';
-                if (!user || email !== OWNER_ADMIN_EMAIL || !user.emailVerified) {
+                let isOwner = (user && user.emailVerified && window.firebaseAuthBridge && typeof window.firebaseAuthBridge.verifyOwnerAccess === 'function')
+                    ? await window.firebaseAuthBridge.verifyOwnerAccess()
+                    : false;
+                if (!isOwner) {
                     user = await window.firebaseAuthBridge.signInWithGoogle();
+                    isOwner = (user && user.emailVerified && window.firebaseAuthBridge && typeof window.firebaseAuthBridge.verifyOwnerAccess === 'function')
+                        ? await window.firebaseAuthBridge.verifyOwnerAccess()
+                        : false;
                 }
-                const signedEmail = user && user.email ? user.email.trim().toLowerCase() : '';
-                if (signedEmail === OWNER_ADMIN_EMAIL && user.emailVerified) {
+                if (isOwner) {
                     currentAdminRole = 'owner';
                     currentStaffProfile = null;
                     listenToLiveOrders();
@@ -3123,7 +3142,7 @@
                     closeAdminAuthModal();
                     openAdminPanelModal();
                 } else {
-                    alert(`هذا الحساب (${signedEmail || 'غير معروف'}) ليس حساب المدير المعتمد (${OWNER_ADMIN_EMAIL}) ❌`);
+                    alert('هذا الحساب ليس حساب المدير المعتمد ❌');
                 }
             } catch (e) {
                 console.warn('Owner Google Sign-In error:', e);
@@ -3270,6 +3289,8 @@
             if (custCount) custCount.textContent = '0';
             const custView = document.getElementById('admin-customers-view');
             if (custView) custView.innerHTML = '';
+            const settingsOwnerEl = document.getElementById('settings-owner-email-display');
+            if (settingsOwnerEl) settingsOwnerEl.textContent = 'حساب المدير المعتمد 🔒';
         }
 
         function openAdminPanelModal() {
@@ -3292,10 +3313,15 @@
                     ? 'لوحة تحكم وإدارة هايبر الحياة 👑'
                     : 'بوابة موظف البضاعة والأسعار 📦';
             }
+            const activeOwnerEmail = (currentAuthUser && currentAuthUser.email) ? currentAuthUser.email : 'حساب المدير المعتمد 🔒';
             if (subEl) {
                 subEl.textContent = isOwner
-                    ? `حساب المدير: ${OWNER_ADMIN_EMAIL}`
+                    ? `حساب المدير: ${activeOwnerEmail}`
                     : `الموظف: ${(currentStaffProfile && currentStaffProfile.name) || ''} • صلاحية المنتجات والأسعار فقط`;
+            }
+            const settingsOwnerEl = document.getElementById('settings-owner-email-display');
+            if (settingsOwnerEl) {
+                settingsOwnerEl.textContent = isOwner ? activeOwnerEmail : 'حساب المدير المعتمد 🔒';
             }
             if (staffBanner) staffBanner.style.display = isOwner ? 'none' : 'block';
             if (storeBox) storeBox.style.display = isOwner ? 'flex' : 'none';
@@ -3420,7 +3446,7 @@
                     isActive: true,
                     passwordSalt: salt,
                     passwordHash: hash,
-                    createdBy: OWNER_ADMIN_EMAIL,
+                    createdBy: (currentAuthUser && currentAuthUser.email ? currentAuthUser.email.trim().toLowerCase() : 'owner'),
                     createdAt: existingData.createdAt || now,
                     updatedAt: now
                 };

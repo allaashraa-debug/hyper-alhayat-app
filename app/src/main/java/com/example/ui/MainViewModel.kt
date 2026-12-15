@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.model.AdminRole
 import com.example.data.model.CartItem
-import com.example.data.model.OWNER_ADMIN_EMAIL
 import com.example.data.model.Order
 import com.example.data.model.OrderItem
 import com.example.data.model.Product
@@ -36,6 +35,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _verifiedStaffName = MutableStateFlow("")
     val verifiedStaffName: StateFlow<String> = _verifiedStaffName.asStateFlow()
+
+    private val _ownerEmail = MutableStateFlow("")
+    val ownerEmail: StateFlow<String> = _ownerEmail.asStateFlow()
 
     private val _isAuthChecking = MutableStateFlow(false)
     val isAuthChecking: StateFlow<Boolean> = _isAuthChecking.asStateFlow()
@@ -293,25 +295,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onFirebaseAuthChanged(user: FirebaseUser?) {
         _currentUserId.value = user?.uid
-        if (user == null) {
+        if (user == null || !user.isEmailVerified) {
             _adminRole.value = AdminRole.NONE
             _verifiedStaffName.value = ""
+            _ownerEmail.value = ""
             _showAdminPanel.value = false
             repository.updateCloudAdminAccess(false)
             return
         }
-        val isOwner = user.email?.trim()?.lowercase() == OWNER_ADMIN_EMAIL && user.isEmailVerified
-        if (isOwner) {
-            _adminRole.value = AdminRole.OWNER_ADMIN
-            repository.updateCloudAdminAccess(true)
-            viewModelScope.launch { repository.ensureDefaultProducts() }
-        } else {
-            // Do not keep owner listeners active if switched to a different account
-            if (_adminRole.value == AdminRole.OWNER_ADMIN) {
-                _adminRole.value = AdminRole.NONE
-                _showAdminPanel.value = false
+        viewModelScope.launch {
+            val isOwner = repository.checkIsOwnerAdminOnServer()
+            if (isOwner) {
+                _adminRole.value = AdminRole.OWNER_ADMIN
+                _ownerEmail.value = user.email?.trim().orEmpty()
+                repository.updateCloudAdminAccess(true)
+                repository.ensureDefaultProducts()
+            } else {
+                if (_adminRole.value == AdminRole.OWNER_ADMIN) {
+                    _adminRole.value = AdminRole.NONE
+                    _ownerEmail.value = ""
+                    _showAdminPanel.value = false
+                }
+                repository.updateCloudAdminAccess(false)
             }
-            repository.updateCloudAdminAccess(false)
         }
     }
 
@@ -338,16 +344,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showToast("يرجى تسجيل الدخول بحساب Google أولاً")
             return
         }
-        if (user.email?.trim()?.lowercase() == OWNER_ADMIN_EMAIL && user.isEmailVerified) {
-            _adminRole.value = AdminRole.OWNER_ADMIN
-            _verifiedStaffName.value = user.displayName ?: "المدير"
-            repository.updateCloudAdminAccess(true)
-            viewModelScope.launch { repository.ensureDefaultProducts() }
-            _showAdminPinDialog.value = false
-            _showAdminPanel.value = true
-            showToast("أهلاً بك مدير المتجر! تم فتح لوحة الإدارة 👑")
-        } else {
-            showToast("هذا الحساب (${user.email ?: "غير معروف"}) ليس حساب المدير المعتمد ❌")
+        if (!user.isEmailVerified) {
+            showToast("يجب أن يكون البريد الإلكتروني موثقاً عبر Google ❌")
+            return
+        }
+        viewModelScope.launch {
+            _isAuthChecking.value = true
+            val isOwner = repository.checkIsOwnerAdminOnServer()
+            _isAuthChecking.value = false
+            if (isOwner) {
+                _adminRole.value = AdminRole.OWNER_ADMIN
+                _ownerEmail.value = user.email?.trim().orEmpty()
+                _verifiedStaffName.value = user.displayName ?: "المدير"
+                repository.updateCloudAdminAccess(true)
+                repository.ensureDefaultProducts()
+                _showAdminPinDialog.value = false
+                _showAdminPanel.value = true
+                showToast("أهلاً بك مدير المتجر! تم فتح لوحة الإدارة 👑")
+            } else {
+                showToast("هذا الحساب ليس حساب المدير المعتمد ❌")
+            }
         }
     }
 
@@ -385,6 +401,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun logoutAdminSession() {
         _adminRole.value = AdminRole.NONE
         _verifiedStaffName.value = ""
+        _ownerEmail.value = ""
         _showAdminPanel.value = false
         repository.updateCloudAdminAccess(false)
         showToast("تم إغلاق جلسة الإدارة بأمان 🔒")
@@ -548,7 +565,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            repository.saveStaffAccount(name, email, password, OWNER_ADMIN_EMAIL)
+            repository.saveStaffAccount(name, email, password, _ownerEmail.value.ifBlank { "owner" })
                 .onSuccess { showToast("تم حفظ بيانات الموظف وكلمة السر بنجاح ✅") }
                 .onFailure { showToast(it.message ?: "تعذر حفظ بيانات الموظف") }
         }

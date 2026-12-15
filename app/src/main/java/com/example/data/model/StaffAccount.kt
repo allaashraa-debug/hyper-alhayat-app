@@ -5,7 +5,7 @@ import com.google.firebase.firestore.IgnoreExtraProperties
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-const val OWNER_ADMIN_EMAIL = "allaashr.aa@gmail.com"
+// Owner role verification is enforced server-side via Firebase Security Rules.
 
 enum class AdminRole {
     NONE,

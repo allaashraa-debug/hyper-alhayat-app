@@ -71,7 +71,6 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.AdminRole
 import com.example.data.model.AvailableCategories
-import com.example.data.model.OWNER_ADMIN_EMAIL
 import com.example.ui.MainViewModel
 import com.example.ui.components.AdminAuthDialog
 import com.example.ui.components.AdminPanelDialog
@@ -107,6 +106,7 @@ fun MainScreen(
     val newOrdersCount by viewModel.newOrdersCount.collectAsState()
     val adminRole by viewModel.adminRole.collectAsState()
     val verifiedStaffName by viewModel.verifiedStaffName.collectAsState()
+    val ownerEmail by viewModel.ownerEmail.collectAsState()
     val isAuthChecking by viewModel.isAuthChecking.collectAsState()
     val staffAccounts by viewModel.staffAccounts.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
@@ -775,7 +775,7 @@ fun MainScreen(
         AdminPanelDialog(
             adminRole = adminRole,
             staffName = verifiedStaffName,
-            ownerEmail = OWNER_ADMIN_EMAIL,
+            ownerEmail = ownerEmail.ifBlank { "حساب المدير المعتمد 🔒" },
             products = allRawProducts,
             orders = allOrders,
             staffAccounts = staffAccounts,

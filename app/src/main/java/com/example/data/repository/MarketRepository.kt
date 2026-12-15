@@ -18,6 +18,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -171,6 +172,17 @@ class MarketRepository(
             }
         } catch (e: Exception) {
             Log.w("Firestore", "Failed to initialize product listener: ${e.message}")
+        }
+    }
+
+    suspend fun checkIsOwnerAdminOnServer(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            db.collection("admins").limit(1).get(Source.SERVER).await()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
         }
     }
 
