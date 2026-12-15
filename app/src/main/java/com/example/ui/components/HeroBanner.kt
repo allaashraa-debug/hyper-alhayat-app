@@ -144,7 +144,7 @@ fun HeroBanner(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "عروض أول الشهر 💥 • 1–3 نوفمبر",
+                                text = "عروض اليوم 🔥 • عروض أول الشهر 💥",
                                 color = BrandYellowBright,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -160,7 +160,7 @@ fun HeroBanner(
                             .testTag("hero_deals_shortcut")
                     ) {
                         Text(
-                            text = "صفحة العروض 🔥",
+                            text = "عروض اليوم 🔥",
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
@@ -219,7 +219,7 @@ fun HeroBanner(
                                     shape = RoundedCornerShape(999.dp)
                                 ) {
                                     Text(
-                                        text = "💥 عروض أول الشهر (1 - 3 نوفمبر)",
+                                        text = "🔥 عروض اليوم وأول الشهر 💥",
                                         color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Black,

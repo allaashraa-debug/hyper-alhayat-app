@@ -389,3 +389,64 @@ test("Authenticated customer: isolated personal orders under /users/{uid}/orders
   await assertSucceeds(custDb.collection("users").doc(CUSTOMER_UID).collection("orders").get());
   await assertFails(otherDb.collection("users").doc(CUSTOMER_UID).collection("orders").get());
 });
+
+test("Order ratings: guests can submit 1-5 star ratings & read averages; invalid payloads and guest deletes rejected", async () => {
+  const db = guestDb();
+  const owner = ownerDb();
+  const created = Date.now() - 5000;
+
+  await assertSucceeds(
+    db.collection("order_ratings").doc("ORD-555111").set({
+      orderId: "ORD-555111",
+      stars: 5,
+      comment: "خدمة ممتازة وتوصيل سريع جداً",
+      customerName: "أحمد محمود",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Guests can read ratings and update while preserving createdAt
+  await assertSucceeds(db.collection("order_ratings").get());
+  await assertSucceeds(
+    db.collection("order_ratings").doc("ORD-555111").update({
+      stars: 4,
+      comment: "جيد جداً",
+      updatedAt: Date.now(),
+    })
+  );
+
+  // Invalid stars (0 or 6), extra keys, mutated createdAt, or guest delete must FAIL
+  await assertFails(
+    db.collection("order_ratings").doc("ORD-555222").set({
+      orderId: "ORD-555222",
+      stars: 6,
+      comment: "خارج النطاق",
+      customerName: "زائر",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    db.collection("order_ratings").doc("ORD-555333").set({
+      orderId: "ORD-555333",
+      stars: 5,
+      comment: "محاولة تمرير حقل إضافي",
+      customerName: "زائر",
+      customerPhone: "01000000000",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    db.collection("order_ratings").doc("ORD-555111").update({
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    })
+  );
+  await assertFails(db.collection("order_ratings").doc("ORD-555111").delete());
+
+  // Only Owner Admin can delete a rating
+  await assertSucceeds(owner.collection("order_ratings").doc("ORD-555111").delete());
+});
+

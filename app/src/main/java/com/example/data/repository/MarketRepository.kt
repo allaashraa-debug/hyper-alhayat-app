@@ -7,10 +7,12 @@ import com.example.data.local.DefaultProducts
 import com.example.data.local.OrderDao
 import com.example.data.local.ProductDao
 import com.example.data.model.Order
+import com.example.data.model.OrderRating
 import com.example.data.model.Product
 import com.example.data.model.StaffAccount
 import com.example.data.model.StaffPasswordHasher
 import com.example.util.OrderNotificationHelper
+import org.json.JSONObject
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentChange
@@ -50,16 +52,26 @@ class MarketRepository(
     private val _cloudStoreOpen = MutableStateFlow<Boolean?>(null)
     val cloudStoreOpen: StateFlow<Boolean?> = _cloudStoreOpen.asStateFlow()
 
+    private val _orderRatings = MutableStateFlow<Map<String, OrderRating>>(emptyMap())
+    val orderRatings: StateFlow<Map<String, OrderRating>> = _orderRatings.asStateFlow()
+
+    private val ratingsPrefs by lazy {
+        context.getSharedPreferences("hyper_order_ratings_prefs", Context.MODE_PRIVATE)
+    }
+
     private var isFirstOrdersSnapshot = true
     private val notifiedOrderIds = mutableSetOf<String>()
     private val pendingOrderStatusUpdates = ConcurrentHashMap.newKeySet<String>()
     private var storeOrdersListener: ListenerRegistration? = null
     private var staffAccountsListener: ListenerRegistration? = null
+    private var orderRatingsListener: ListenerRegistration? = null
     @Volatile
     private var deletedProductIds: Set<String> = emptySet()
 
     init {
         OrderNotificationHelper.initAndSubscribe(context)
+        loadCachedOrderRatings()
+        syncOrderRatingsFromFirestore()
         syncDeletedProductsFromFirestore()
         syncStoreStatusFromFirestore()
         syncProductsFromFirestore()
@@ -796,6 +808,156 @@ class MarketRepository(
             }
         } finally {
             pendingOrderStatusUpdates.remove(orderId)
+        }
+    }
+
+    private fun loadCachedOrderRatings() {
+        try {
+            val rawJson = ratingsPrefs.getString("ratings_map_json", null) ?: return
+            val obj = JSONObject(rawJson)
+            val parsed = linkedMapOf<String, OrderRating>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val oid = keys.next()
+                val item = obj.optJSONObject(oid) ?: continue
+                val stars = item.optInt("stars", 5).coerceIn(1, 5)
+                parsed[oid] = OrderRating(
+                    orderId = oid,
+                    stars = stars,
+                    comment = item.optString("comment", ""),
+                    customerName = item.optString("customerName", ""),
+                    createdAt = item.optLong("createdAt", System.currentTimeMillis()),
+                    updatedAt = item.optLong("updatedAt", System.currentTimeMillis())
+                )
+            }
+            if (parsed.isNotEmpty()) {
+                _orderRatings.value = parsed
+            }
+        } catch (e: Exception) {
+            Log.w("Ratings", "Failed to load cached order ratings: ${e.message}")
+        }
+    }
+
+    private fun saveCachedOrderRatings(map: Map<String, OrderRating>) {
+        try {
+            val root = JSONObject()
+            map.forEach { (oid, rating) ->
+                val item = JSONObject().apply {
+                    put("orderId", rating.orderId)
+                    put("stars", rating.stars)
+                    put("comment", rating.comment)
+                    put("customerName", rating.customerName)
+                    put("createdAt", rating.createdAt)
+                    put("updatedAt", rating.updatedAt)
+                }
+                root.put(oid, item)
+            }
+            ratingsPrefs.edit().putString("ratings_map_json", root.toString()).apply()
+        } catch (e: Exception) {
+            Log.w("Ratings", "Failed to save cached order ratings: ${e.message}")
+        }
+    }
+
+    private fun syncOrderRatingsFromFirestore() {
+        try {
+            orderRatingsListener?.remove()
+            orderRatingsListener = db.collection("order_ratings")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        Log.w("Firestore", "Order ratings listen failed: ${error.message}")
+                        return@addSnapshotListener
+                    }
+                    try {
+                        val merged = _orderRatings.value.toMutableMap()
+                        snapshot?.documents?.forEach { doc ->
+                            val data = doc.data ?: return@forEach
+                            val stars = (data["stars"] as? Number)?.toInt()?.coerceIn(1, 5) ?: return@forEach
+                            val rating = OrderRating(
+                                orderId = (data["orderId"] as? String) ?: doc.id,
+                                stars = stars,
+                                comment = (data["comment"] as? String) ?: "",
+                                customerName = (data["customerName"] as? String) ?: "",
+                                createdAt = (data["createdAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+                            )
+                            merged[doc.id] = rating
+                        }
+                        _orderRatings.value = merged
+                        saveCachedOrderRatings(merged)
+                    } catch (e: Exception) {
+                        Log.w("Firestore", "Error parsing order_ratings snapshot: ${e.message}")
+                    }
+                }
+        } catch (e: Exception) {
+            Log.w("Firestore", "Failed to initialize order_ratings listener: ${e.message}")
+        }
+    }
+
+    suspend fun submitOrderRating(
+        orderId: String,
+        stars: Int,
+        comment: String,
+        customerName: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val cleanOrderId = orderId.trim()
+        if (cleanOrderId.isBlank() || cleanOrderId.length > 128) {
+            return@withContext Result.failure(IllegalArgumentException("رقم الطلب غير صالح"))
+        }
+        val safeStars = stars.coerceIn(1, 5)
+        val safeComment = comment.trim().take(500)
+        val safeCustomerName = customerName.trim().ifBlank { "عميل هايبر الحياة" }.take(60)
+        val now = System.currentTimeMillis()
+
+        val existing = _orderRatings.value[cleanOrderId]
+        val createdAt = existing?.createdAt ?: now
+        val newRating = OrderRating(
+            orderId = cleanOrderId,
+            stars = safeStars,
+            comment = safeComment,
+            customerName = safeCustomerName,
+            createdAt = createdAt,
+            updatedAt = now
+        )
+
+        // Update local cache and StateFlow immediately
+        val updatedMap = _orderRatings.value.toMutableMap()
+        updatedMap[cleanOrderId] = newRating
+        _orderRatings.value = updatedMap
+        saveCachedOrderRatings(updatedMap)
+
+        try {
+            val docRef = db.collection("order_ratings").document(cleanOrderId)
+            val remoteSnap = docRef.get().await()
+            if (remoteSnap.exists()) {
+                val remoteCreatedAt = (remoteSnap.get("createdAt") as? Number)?.toLong() ?: createdAt
+                docRef.update(
+                    mapOf(
+                        "orderId" to cleanOrderId,
+                        "stars" to safeStars,
+                        "comment" to safeComment,
+                        "customerName" to safeCustomerName,
+                        "createdAt" to remoteCreatedAt,
+                        "updatedAt" to now
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "orderId" to cleanOrderId,
+                        "stars" to safeStars,
+                        "comment" to safeComment,
+                        "customerName" to safeCustomerName,
+                        "createdAt" to createdAt,
+                        "updatedAt" to now
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Firestore", "Failed to sync rating to Firestore: ${e.message}")
+            Result.failure(e)
         }
     }
 }

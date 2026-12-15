@@ -79,12 +79,15 @@ import com.example.ui.components.CheckoutDialog
 import com.example.ui.components.CustomerOrdersDialog
 import com.example.ui.components.HeroBanner
 import com.example.ui.components.InvoiceDialog
+import com.example.ui.components.OrderRatingDialog
 import com.example.ui.components.ProductCard
 import com.example.ui.components.StoreFooter
 import com.example.ui.components.TopAnnouncementBar
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Replay
 import com.example.ui.theme.BackgroundLight
 import com.example.ui.theme.BrandDark
+import com.example.ui.theme.BrandGreen
 import com.example.ui.theme.BrandRed
 import com.example.ui.theme.BrandRedDark
 import com.example.ui.theme.BrandYellowBright
@@ -124,6 +127,8 @@ fun MainScreen(
     val adminOrderFilter by viewModel.adminOrderFilter.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
     val isStoreOpen by viewModel.isStoreOpen.collectAsState()
+    val orderRatings by viewModel.orderRatings.collectAsState()
+    val ratingTargetOrder by viewModel.ratingTargetOrder.collectAsState()
 
     // Handle Toast
     LaunchedEffect(toastMessage) {
@@ -503,6 +508,93 @@ fun MainScreen(
                 )
             }
 
+            // Quick Reorder Last Order Card (visible when customer has past orders)
+            val latestOrder = customerOrders.firstOrNull()
+            if (latestOrder != null) {
+                item(span = { GridItemSpan(2) }) {
+                    val latestRating = orderRatings[latestOrder.id]
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("quick_reorder_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDF4)),
+                        border = BorderStroke(1.dp, Color(0xFFBBF7D0))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "🔄 إعادة طلب آخر فاتورة (#${latestOrder.id})",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color(0xFF166534)
+                                )
+                                Text(
+                                    text = "${latestOrder.getItems().size} أصناف • ${String.format(Locale.US, "%.2f", latestOrder.grandTotal)} ج.م" +
+                                        if (latestRating != null) " • تقييمك: ${"⭐".repeat(latestRating.stars)}" else "",
+                                    fontSize = 10.5.sp,
+                                    color = Color(0xFF15803D),
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = Color(0xFFFFFBEB),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                                    modifier = Modifier
+                                        .clickable { viewModel.openOrderRating(latestOrder) }
+                                        .testTag("quick_rate_latest_order_button")
+                                ) {
+                                    Text(
+                                        text = if (latestRating != null) "${latestRating.stars}⭐" else "قيّم ⭐",
+                                        color = Color(0xFF92400E),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+                                    )
+                                }
+                                Surface(
+                                    color = BrandGreen,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .clickable { viewModel.reorderOrder(latestOrder) }
+                                        .testTag("quick_reorder_button")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Replay,
+                                            contentDescription = "إعادة الطلب",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "اطلبها تاني",
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Categories Row Title
             item(span = { GridItemSpan(2) }) {
                 Text(
@@ -582,13 +674,13 @@ fun MainScreen(
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
-                                text = "عروض أول الشهر 💥",
+                                text = "عروض اليوم وأول الشهر 💥",
                                 color = Color(0xFFFEF08A),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Black
                             )
                             Text(
-                                text = "سارية من يوم 1 لحد يوم 3 نوفمبر أو حتى نفاذ الكمية ⏳",
+                                text = "عروض اليوم الطازجة + عروض أول الشهر السارية حتى نفاذ الكمية ⏳",
                                 color = Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -623,7 +715,7 @@ fun MainScreen(
                 ) {
                     val activeCatTitle = AvailableCategories.find { it.id == selectedCategory }?.title ?: "المنتجات"
                     Text(
-                        text = if (selectedCategory == "deals") "💥 عروض أول الشهر (1 - 3 نوفمبر)" else "$activeCatTitle المتاحة",
+                        text = if (selectedCategory == "deals") "🔥 عروض اليوم وأول الشهر 💥" else "$activeCatTitle المتاحة",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Black,
                         color = BrandDark
@@ -723,8 +815,11 @@ fun MainScreen(
 
     // Invoice Success Dialog
     if (showInvoiceDialog && activeInvoiceOrder != null) {
+        val invoiceOrder = activeInvoiceOrder!!
         InvoiceDialog(
-            order = activeInvoiceOrder!!,
+            order = invoiceOrder,
+            existingRating = orderRatings[invoiceOrder.id],
+            onRateOrder = { viewModel.openOrderRating(invoiceOrder) },
             onDismiss = { viewModel.closeInvoice() }
         )
     }
@@ -733,6 +828,7 @@ fun MainScreen(
     if (showCustomerOrdersDialog) {
         CustomerOrdersDialog(
             orders = customerOrders,
+            orderRatings = orderRatings,
             onDismiss = { viewModel.closeCustomerOrders() },
             onViewOrderInvoice = { order ->
                 viewModel.closeCustomerOrders()
@@ -740,6 +836,27 @@ fun MainScreen(
             },
             onReorderOrder = { order ->
                 viewModel.reorderOrder(order)
+            },
+            onRateOrder = { order ->
+                viewModel.openOrderRating(order)
+            }
+        )
+    }
+
+    // Order Rating Modal
+    if (ratingTargetOrder != null) {
+        val target = ratingTargetOrder!!
+        OrderRatingDialog(
+            order = target,
+            existingRating = orderRatings[target.id],
+            onDismiss = { viewModel.closeOrderRating() },
+            onSubmitRating = { stars, comment ->
+                viewModel.submitOrderRating(
+                    orderId = target.id,
+                    stars = stars,
+                    comment = comment,
+                    customerName = target.customerName
+                )
             }
         )
     }
@@ -778,6 +895,7 @@ fun MainScreen(
             ownerEmail = ownerEmail.ifBlank { "حساب المدير المعتمد 🔒" },
             products = allRawProducts,
             orders = allOrders,
+            orderRatings = orderRatings,
             staffAccounts = staffAccounts,
             activeTab = adminActiveTab,
             onTabSelected = { viewModel.setAdminTab(it) },

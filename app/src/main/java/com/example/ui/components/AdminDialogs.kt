@@ -108,6 +108,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.AdminRole
 import com.example.data.model.Order
+import com.example.data.model.OrderRating
+import com.example.data.model.OrderRatingsSummary
 import com.example.data.model.Product
 import com.example.data.model.StaffAccount
 import com.example.ui.theme.BrandDark
@@ -390,6 +392,7 @@ fun AdminPanelDialog(
     ownerEmail: String,
     products: List<Product>,
     orders: List<Order>,
+    orderRatings: Map<String, OrderRating> = emptyMap(),
     staffAccounts: List<StaffAccount>,
     activeTab: Int,
     onTabSelected: (Int) -> Unit,
@@ -657,6 +660,7 @@ fun AdminPanelDialog(
                         1 -> {
                             AdminOrdersTab(
                                 orders = orders,
+                                orderRatings = orderRatings,
                                 currentFilter = orderFilter,
                                 onFilterSelected = onFilterSelected,
                                 onUpdateStatus = onUpdateOrderStatus
@@ -668,7 +672,8 @@ fun AdminPanelDialog(
                         3 -> {
                             AdminReportsTab(
                                 orders = orders,
-                                products = products
+                                products = products,
+                                orderRatings = orderRatings
                             )
                         }
                         4 -> {
@@ -1043,6 +1048,7 @@ private fun AdminProductRow(
 @Composable
 private fun AdminOrdersTab(
     orders: List<Order>,
+    orderRatings: Map<String, OrderRating>,
     currentFilter: String,
     onFilterSelected: (String) -> Unit,
     onUpdateStatus: (orderId: String, status: String) -> Unit
@@ -1171,6 +1177,7 @@ private fun AdminOrdersTab(
                 items(filteredOrders, key = { it.id }) { order ->
                     AdminOrderCard(
                         order = order,
+                        rating = orderRatings[order.id],
                         dateStr = dateFormat.format(Date(order.createdAtTimestamp)),
                         onStatusChange = { newStatus -> onUpdateStatus(order.id, newStatus) },
                         onCall = {
@@ -1259,6 +1266,7 @@ private fun OrderStatBadge(label: String, count: Int, color: Color, modifier: Mo
 @Composable
 private fun AdminOrderCard(
     order: Order,
+    rating: OrderRating?,
     dateStr: String,
     onStatusChange: (String) -> Unit,
     onCall: () -> Unit,
@@ -1434,6 +1442,35 @@ private fun AdminOrderCard(
                 }
             }
 
+            // Customer Rating Badge (if rated)
+            if (rating != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFFFFBEB),
+                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "تقييم العميل: ${"⭐".repeat(rating.stars)} (${rating.stars}/5)",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color(0xFF92400E)
+                        )
+                        if (rating.comment.isNotBlank()) {
+                            Text(
+                                text = "💬 \"${rating.comment}\"",
+                                fontSize = 10.5.sp,
+                                color = Color(0xFF78350F)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Direct Communication Action Buttons Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1557,8 +1594,12 @@ private fun AdminOrderCard(
 @Composable
 private fun AdminReportsTab(
     orders: List<Order>,
-    products: List<Product>
+    products: List<Product>,
+    orderRatings: Map<String, OrderRating> = emptyMap()
 ) {
+    val ratingsSummary = remember(orderRatings) {
+        OrderRatingsSummary.fromRatings(orderRatings.values)
+    }
     val activeOrders = orders.filter { it.status != "archived" && it.status != "cancelled" }
     val cancelledOrdersCount = orders.count { it.status == "cancelled" }
     val totalRevenue = activeOrders.sumOf { it.grandTotal }
@@ -1597,6 +1638,50 @@ private fun AdminReportsTab(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Store Average Rating Summary Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+            border = BorderStroke(1.dp, Color(0xFFFDE68A))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "⭐ تقييم العملاء للمتجر والطلبات",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFF92400E)
+                    )
+                    Text(
+                        text = if (ratingsSummary.totalCount > 0) {
+                            "متوسط التقييم من ${ratingsSummary.totalCount} تقييم مسجل"
+                        } else {
+                            "لم يتم تسجيل تقييمات عملاء بعد"
+                        },
+                        fontSize = 10.5.sp,
+                        color = Color(0xFF78350F)
+                    )
+                }
+                Text(
+                    text = if (ratingsSummary.totalCount > 0) {
+                        "${String.format(Locale.US, "%.1f", ratingsSummary.averageStars)} / 5 ⭐"
+                    } else {
+                        "— ⭐"
+                    },
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFFD97706)
+                )
+            }
+        }
+
         // Summary Cards Grid
         Row(
             modifier = Modifier.fillMaxWidth(),

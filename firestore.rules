@@ -139,6 +139,16 @@ service cloud.firestore {
         && (!('updatedAt' in data) || data.updatedAt is number);
     }
 
+    function isValidOrderRating(data, orderId) {
+      return data.keys().hasOnly(['orderId', 'stars', 'comment', 'customerName', 'createdAt', 'updatedAt'])
+        && data.orderId is string && data.orderId == orderId
+        && data.stars is int && data.stars >= 1 && data.stars <= 5
+        && data.comment is string && data.comment.size() <= 500
+        && data.customerName is string && data.customerName.size() <= 60
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
     // Products catalog:
     // - Publicly readable for customers
     // - Created/deleted/fully edited ONLY by Owner Admin or Active Staff
@@ -162,6 +172,19 @@ service cloud.firestore {
         && incoming().status == 'new';
       allow get, list: if isOwnerAdmin();
       allow update: if isValidId(orderId) && isOwnerAdmin() && isValidStoreOrder(incoming());
+      allow delete: if isValidId(orderId) && isOwnerAdmin();
+    }
+
+    // Order Ratings (1..5 stars + optional short comment, zero phone/address PII):
+    // - Publicly readable for store average & order badges
+    // - Customers can create/update rating for their orderId without forced login
+    // - Only Owner Admin can delete abusive ratings
+    match /order_ratings/{orderId} {
+      allow get, list: if true;
+      allow create: if isValidId(orderId) && isValidOrderRating(incoming(), orderId);
+      allow update: if isValidId(orderId)
+        && isValidOrderRating(incoming(), orderId)
+        && incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(orderId) && isOwnerAdmin();
     }
 

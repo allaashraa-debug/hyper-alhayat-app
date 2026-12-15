@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import com.example.util.ReceiptPrinterHelper
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +59,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.data.model.Order
+import com.example.data.model.OrderRating
 import com.example.ui.theme.BrandDark
 import com.example.ui.theme.BrandGreen
 import com.example.ui.theme.BrandRed
@@ -70,6 +72,8 @@ import java.util.Locale
 @Composable
 fun InvoiceDialog(
     order: Order,
+    existingRating: OrderRating? = null,
+    onRateOrder: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -627,6 +631,72 @@ fun InvoiceDialog(
                                 color = BrandGreen,
                                 lineHeight = 14.sp
                             )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Quick Order Rating Card inside Invoice
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onRateOrder() }
+                        .testTag("invoice_rate_order_card"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (existingRating != null) {
+                                    "تقييمك: ${"⭐".repeat(existingRating.stars)} (${existingRating.stars}/5)"
+                                } else {
+                                    "قيّم طلبك وشاركنا رأيك ⭐"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color(0xFF92400E)
+                            )
+                            Text(
+                                text = if (existingRating != null && existingRating.comment.isNotBlank()) {
+                                    existingRating.comment
+                                } else {
+                                    "اضغط لاختيار النجوم (1 - 5) وكتابة ملاحظتك"
+                                },
+                                fontSize = 10.sp,
+                                color = Color(0xFF78350F)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFFF59E0B)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (existingRating != null) "تعديل" else "تقييم",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
                         }
                     }
                 }

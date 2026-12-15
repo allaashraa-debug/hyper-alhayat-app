@@ -146,4 +146,19 @@ class ExampleMarketUnitTest {
         assertTrue(csv.contains("منى حسن"))
         assertTrue(csv.contains("01012345678"))
     }
+
+    @Test
+    fun orderRatingSummaryAndCategoryDealsWorkProperly() {
+        val ratings = listOf(
+            com.example.data.model.OrderRating(orderId = "ORD-1", stars = 5, comment = "ممتاز"),
+            com.example.data.model.OrderRating(orderId = "ORD-2", stars = 4, comment = "جيد جدا"),
+            com.example.data.model.OrderRating(orderId = "ORD-3", stars = 3, comment = "مقبول")
+        )
+        val summary = com.example.data.model.OrderRatingsSummary.fromRatings(ratings)
+        assertEquals(3, summary.totalCount)
+        assertEquals(4.0, summary.averageStars, 0.01)
+
+        val dealsCat = com.example.data.model.AvailableCategories.find { it.id == "deals" }
+        assertTrue(dealsCat != null && dealsCat.title.contains("عروض اليوم"))
+    }
 }

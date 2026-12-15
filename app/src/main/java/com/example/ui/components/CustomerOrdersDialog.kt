@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.Order
+import com.example.data.model.OrderRating
 import com.example.ui.theme.BrandDark
 import com.example.ui.theme.BrandGreen
 import com.example.ui.theme.BrandRed
@@ -57,9 +59,11 @@ import java.util.Locale
 @Composable
 fun CustomerOrdersDialog(
     orders: List<Order>,
+    orderRatings: Map<String, OrderRating> = emptyMap(),
     onDismiss: () -> Unit,
     onViewOrderInvoice: (Order) -> Unit,
-    onReorderOrder: (Order) -> Unit
+    onReorderOrder: (Order) -> Unit,
+    onRateOrder: (Order) -> Unit = {}
 ) {
     val dateFormat = SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale("ar", "EG"))
 
@@ -153,9 +157,11 @@ fun CustomerOrdersDialog(
                         items(orders, key = { it.id }) { order ->
                             CustomerOrderCard(
                                 order = order,
+                                rating = orderRatings[order.id],
                                 dateStr = dateFormat.format(Date(order.createdAtTimestamp)),
                                 onViewInvoice = { onViewOrderInvoice(order) },
-                                onReorder = { onReorderOrder(order) }
+                                onReorder = { onReorderOrder(order) },
+                                onRate = { onRateOrder(order) }
                             )
                         }
                     }
@@ -186,9 +192,11 @@ fun CustomerOrdersDialog(
 @Composable
 private fun CustomerOrderCard(
     order: Order,
+    rating: OrderRating?,
     dateStr: String,
     onViewInvoice: () -> Unit,
-    onReorder: () -> Unit
+    onReorder: () -> Unit,
+    onRate: () -> Unit
 ) {
     val context = LocalContext.current
     val (statusLabel, statusBg, statusText) = when (order.status) {
@@ -367,6 +375,63 @@ private fun CustomerOrderCard(
                         text = "طباعة بون 🖨️",
                         fontSize = 11.sp,
                         color = BrandDark
+                    )
+                }
+            }
+
+            // Rating status & Rate Order button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (rating != null) {
+                    Surface(
+                        color = Color(0xFFFFFBEB),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                            Text(
+                                text = "تقييمك: ${"⭐".repeat(rating.stars)} (${rating.stars}/5)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF92400E)
+                            )
+                            if (rating.comment.isNotBlank()) {
+                                Text(
+                                    text = "\"${rating.comment}\"",
+                                    fontSize = 10.sp,
+                                    color = Color(0xFF78350F)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+
+                OutlinedButton(
+                    onClick = onRate,
+                    modifier = Modifier
+                        .then(if (rating == null) Modifier.fillMaxWidth() else Modifier)
+                        .height(36.dp)
+                        .testTag("rate_order_button_${order.id}"),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = null,
+                        tint = Color(0xFFF59E0B),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (rating != null) "تعديل التقييم ✏️" else "قيّم الطلب ⭐",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF92400E)
                     )
                 }
             }

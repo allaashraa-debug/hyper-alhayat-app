@@ -1075,10 +1075,27 @@
             </button>
             <button id="top-admin-btn" class="top-bar-btn" onclick="openAdminAuthOrPanel()">
                 <i class="fa-solid fa-lock"></i> <span id="top-admin-btn-label">بوابة الإدارة</span>
+                <span id="top-new-orders-badge" style="display: none; background: #fef08a; color: #991b1b; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 900;">0</span>
             </button>
             <a href="./hyper_alhayat.apk" onclick="return handleApkDownload(event)" class="top-bar-btn btn-apk">
                 <i class="fa-brands fa-android"></i> تحميل تطبيق الأندرويد (APK)
             </a>
+        </div>
+    </div>
+
+    <!-- Floating Instant Order Toast Notification (Customer Confirmation & Owner New Order Alert) -->
+    <div id="live-order-toast" style="display: none; position: fixed; bottom: 20px; left: 20px; z-index: 3000; max-width: 360px; width: calc(100% - 40px); background: #0f172a; color: white; border-radius: 16px; padding: 12px 14px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.35); border: 2px solid #f59e0b;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+            <div style="flex: 1; min-width: 0;">
+                <div id="live-order-toast-title" style="font-size: 13px; font-weight: 900; color: #fef08a; margin-bottom: 3px;">🚨 إشعار طلب فوري</div>
+                <div id="live-order-toast-body" style="font-size: 12px; color: #e2e8f0; line-height: 1.5;"></div>
+                <div id="live-order-toast-actions" style="display: none; margin-top: 8px;">
+                    <button type="button" onclick="openOrdersFromLiveToast()" style="background: #10b981; color: white; border: none; padding: 5px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;">
+                        معاينة الطلب الآن ⬅
+                    </button>
+                </div>
+            </div>
+            <button type="button" onclick="dismissLiveOrderToast()" style="background: rgba(255,255,255,0.15); color: white; border: none; width: 26px; height: 26px; border-radius: 999px; font-size: 15px; cursor: pointer; flex-shrink: 0;">&times;</button>
         </div>
     </div>
 
@@ -1125,7 +1142,7 @@
                 <p>اطلب الآن احتياجاتك من الخضار، الفواكه، الألبان، والتموين وتوصلك لحد باب البيت بكل أمان وبأعلى جودة وتوصيل مجاني للطلبات فوق 200 ج.م.</p>
                 <div class="hero-chips">
                     <span class="hero-chip highlight" onclick="filterCategory('deals')">
-                        <i class="fa-solid fa-bolt"></i> عروض أول الشهر 💥 (1 - 3 نوفمبر)
+                        <i class="fa-solid fa-bolt"></i> عروض اليوم 🔥 • عروض أول الشهر 💥
                     </span>
                     <a href="tel:01002047073" class="hero-chip">
                         <i class="fa-solid fa-phone"></i> الخط الساخن: 01002047073
@@ -1140,19 +1157,22 @@
             </div>
         </div>
 
+        <!-- Quick Reorder Previous Order Banner (Rendered when browser has previous orders) -->
+        <div id="quick-reorder-banner" style="display: none; margin-bottom: 14px;"></div>
+
         <!-- Categories Scrolling Bar -->
         <div class="categories-bar" id="categories-container">
             <!-- Rendered by JS -->
         </div>
 
-        <!-- Dedicated First-of-Month Offers Campaign Banner -->
+        <!-- Dedicated Today's & First-of-Month Offers Campaign Banner -->
         <div id="first-month-offers-banner" onclick="toggleDealsViewFromBanner()" style="background: linear-gradient(135deg, #991b1b 0%, #e11d48 55%, #ea580c 100%); border-radius: 18px; padding: 14px 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; cursor: pointer; box-shadow: 0 6px 18px rgba(225, 29, 72, 0.22); border: 1px solid rgba(255,255,255,0.2);">
             <div>
-                <div style="font-size: 17px; font-weight: 900; color: #fef08a; margin-bottom: 3px;">عروض أول الشهر 💥</div>
-                <div style="font-size: 13px; font-weight: 700; color: white;">سارية من يوم 1 لحد يوم 3 نوفمبر أو حتى نفاذ الكمية ⏳</div>
+                <div style="font-size: 17px; font-weight: 900; color: #fef08a; margin-bottom: 3px;">عروض اليوم وأول الشهر 🔥💥</div>
+                <div style="font-size: 13px; font-weight: 700; color: white;">عروض اليوم الطازجة + عروض أول الشهر السارية حتى نفاذ الكمية ⏳</div>
             </div>
             <button id="first-month-offers-btn" type="button" style="background: white; color: #e11d48; border: none; padding: 9px 16px; border-radius: 12px; font-size: 13px; font-weight: 900; cursor: pointer; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.12);">
-                تصفح صفحة العروض 🔥
+                تصفح عروض اليوم 🔥
             </button>
         </div>
 
@@ -1309,6 +1329,45 @@
         </div>
     </div>
 
+    <!-- Order Rating Modal -->
+    <div id="order-rating-modal" class="modal-overlay" style="z-index: 1200;">
+        <div class="modal-box" style="max-width: 440px;">
+            <div class="modal-header" style="background: linear-gradient(135deg, #fffbeb, #fef3c7);">
+                <h3 style="color: #92400e;">قيّم تجربتك مع الطلب ⭐</h3>
+                <button class="btn-close" onclick="closeOrderRatingModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 18px;">
+                <div id="rating-order-meta" style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 12px; text-align: center;"></div>
+
+                <div id="rating-stars-row" style="display: flex; justify-content: center; gap: 10px; margin-bottom: 10px;">
+                    <button type="button" class="rating-star-btn" data-star="1" onclick="setOrderRatingStars(1)" style="background: none; border: none; font-size: 32px; cursor: pointer; color: #f59e0b; padding: 4px;">★</button>
+                    <button type="button" class="rating-star-btn" data-star="2" onclick="setOrderRatingStars(2)" style="background: none; border: none; font-size: 32px; cursor: pointer; color: #f59e0b; padding: 4px;">★</button>
+                    <button type="button" class="rating-star-btn" data-star="3" onclick="setOrderRatingStars(3)" style="background: none; border: none; font-size: 32px; cursor: pointer; color: #f59e0b; padding: 4px;">★</button>
+                    <button type="button" class="rating-star-btn" data-star="4" onclick="setOrderRatingStars(4)" style="background: none; border: none; font-size: 32px; cursor: pointer; color: #f59e0b; padding: 4px;">★</button>
+                    <button type="button" class="rating-star-btn" data-star="5" onclick="setOrderRatingStars(5)" style="background: none; border: none; font-size: 32px; cursor: pointer; color: #f59e0b; padding: 4px;">★</button>
+                </div>
+
+                <div style="text-align: center; margin-bottom: 14px;">
+                    <span id="rating-star-label" style="display: inline-block; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: bold;">5 من 5 — رائع ومميز 🤩</span>
+                </div>
+
+                <div style="font-size: 11.5px; font-weight: bold; color: var(--text-secondary); margin-bottom: 6px;">اختر ملاحظة سريعة (اختياري):</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;">
+                    <button type="button" onclick="toggleRatingQuickTag('توصيل سريع 🛵')" style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 5px 9px; font-size: 11px; font-weight: bold; cursor: pointer;">توصيل سريع 🛵</button>
+                    <button type="button" onclick="toggleRatingQuickTag('منتجات طازجة 🥬')" style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 5px 9px; font-size: 11px; font-weight: bold; cursor: pointer;">منتجات طازجة 🥬</button>
+                    <button type="button" onclick="toggleRatingQuickTag('أسعار ممتازة 💰')" style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 5px 9px; font-size: 11px; font-weight: bold; cursor: pointer;">أسعار ممتازة 💰</button>
+                    <button type="button" onclick="toggleRatingQuickTag('تغليف ممتاز 📦')" style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 5px 9px; font-size: 11px; font-weight: bold; cursor: pointer;">تغليف ممتاز 📦</button>
+                </div>
+
+                <textarea id="rating-comment-input" maxlength="500" rows="3" class="form-input" placeholder="اكتب رأيك في جودة المنتجات وسرعة التوصيل..." style="width: 100%; resize: vertical; margin-bottom: 14px;"></textarea>
+
+                <button type="button" id="submit-rating-btn" onclick="submitOrderRatingWeb()" class="btn-primary" style="width: 100%; font-weight: 900;">
+                    <i class="fa-solid fa-star"></i> إرسال التقييم الآن ⭐
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Admin & Staff Auth Modal -->
     <div id="admin-auth-modal" class="modal-overlay">
         <div class="modal-box" style="max-width: 440px;">
@@ -1433,6 +1492,14 @@
 
                 <!-- Tab 1: Orders (Owner ONLY) -->
                 <div id="admin-tab-orders-content">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 8px 12px;">
+                        <span style="font-size: 12px; font-weight: bold; color: #92400e;">
+                            <i class="fa-solid fa-bell"></i> الإشعارات الفورية الصوتية وتنبيهات المتصفح عند وصول أي طلب جديد
+                        </span>
+                        <button type="button" id="admin-notify-perm-btn" onclick="requestOrderNotificationsPermission()" style="background: #f59e0b; color: white; border: none; padding: 6px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;">
+                            🔔 تفعيل التنبيهات الصوتية والإشعارات
+                        </button>
+                    </div>
                     <div style="display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px;">
                         <button class="cat-chip active" onclick="filterAdminOrders('all', this)">كل الطلبات</button>
                         <button class="cat-chip" onclick="filterAdminOrders('new', this)">جديدة 🔴</button>
@@ -1823,7 +1890,7 @@
 
         const CATEGORIES = [
             { id: "all", title: "كل المنتجات", emoji: "🛒" },
-            { id: "deals", title: "عروض أول الشهر 💥", emoji: "🔥" },
+            { id: "deals", title: "عروض اليوم والشهر 🔥", emoji: "💥" },
             { id: "fruits", title: "خضار وفواكه", emoji: "🍎" },
             { id: "dairy", title: "ألبان وأجبان", emoji: "🧀" },
             { id: "grocery", title: "تموين وزيوت", emoji: "🌾" },
@@ -1864,11 +1931,18 @@
         let isStoreOpen = true;
         let adminOrders = [];
         let staffAccountsList = [];
+        let orderRatingsMap = {};
+        let ratingTargetOrder = null;
+        let selectedRatingStars = 5;
+        let knownWebOrderIds = new Set();
+        let isFirstWebOrdersSnapshot = true;
+        let liveToastHideTimer = null;
         let currentAuthUser = null;
         let currentAdminRole = null; // null | 'owner' | 'staff'
         let currentStaffProfile = null;
         let ordersUnsubscribe = null;
         let staffUnsubscribe = null;
+        let ratingsUnsubscribe = null;
         let currentAdminFilter = "all";
         let currentAdminStockFilter = "all";
         let activeInvoice = null;
@@ -1934,10 +2008,11 @@
         function startFirebaseSync() {
             if (!firestoreDb || firebaseListenersStarted) return;
             firebaseListenersStarted = true;
-            // Public listeners ONLY (products & store open/closed status).
+            // Public listeners ONLY (products, store open/closed status, and non-PII order ratings).
             // Orders & staff listeners start ONLY after Owner Admin authenticates.
             listenToProducts();
             listenToStoreStatus();
+            listenToOrderRatings();
         }
 
         window.onFirebaseReady = function(db) {
@@ -2006,10 +2081,13 @@
             loadDeletedProductIds();
             loadProductsFromStorage();
             loadCartFromStorage();
+            loadOrderRatingsFromStorage();
             renderCategories();
             renderProducts();
             renderHeroDealsCarousel();
+            renderQuickReorderBanner();
             startHeroDealsTimer();
+            updateNotificationPermissionButton();
             if (window.firestoreDb) {
                 firestoreDb = window.firestoreDb;
                 updateCloudSyncBadge('connected', 'متصل بالسحابة ومتزامن 🟢');
@@ -2157,12 +2235,12 @@
             const titleEl = document.getElementById('section-title');
             if (titleEl) {
                 titleEl.textContent = catId === 'deals'
-                    ? '💥 عروض أول الشهر (1 - 3 نوفمبر)'
+                    ? '🔥 عروض اليوم وأول الشهر 💥'
                     : ((catObj ? catObj.title : 'المنتجات') + ' المتاحة');
             }
             const bannerBtn = document.getElementById('first-month-offers-btn');
             if (bannerBtn) {
-                bannerBtn.textContent = catId === 'deals' ? 'عرض كل المنتجات 🛒' : 'تصفح صفحة العروض 🔥';
+                bannerBtn.textContent = catId === 'deals' ? 'عرض كل المنتجات 🛒' : 'تصفح عروض اليوم 🔥';
             }
         }
 
@@ -2304,7 +2382,7 @@
                 <div class="deals-ad-header">
                     <div class="deals-ad-pill">
                         <span class="deals-pulse-dot"></span>
-                        <span>💥 عروض أول الشهر (1 - 3 نوفمبر)</span>
+                        <span>🔥 عروض اليوم وأول الشهر 💥</span>
                     </div>
                     <div class="deals-nav-group">
                         <span class="deals-counter-text">${currentDealSlideIdx + 1} / ${deals.length}</span>
@@ -2737,9 +2815,19 @@
 
             closeCheckoutModal();
 
-            // 5. Show Invoice Modal
+            // 5. Show Invoice Modal & Instant Confirmation Notification
             activeInvoice = order;
             openInvoiceModal(order);
+            playOrderNotificationChime();
+            showLiveOrderToast(
+                '✅ تم تسجيل طلبك بنجاح!',
+                `رقم الطلب #${order.id} بقيمة ${Number(order.grandTotal || 0).toFixed(2)} ج.م — جاري تجهيزه للتوصيل 🛵`,
+                false
+            );
+            triggerBrowserNotification(
+                '✅ تم استلام طلبك - هايبر الحياة',
+                `طلب رقم #${order.id} بقيمة ${Number(order.grandTotal || 0).toFixed(2)} ج.م جاري تجهيزه الآن`
+            );
 
             // 6. Open WhatsApp with formatted order message
             const waMsg = formatWhatsAppOrderMessage(order);
@@ -2798,6 +2886,52 @@
             } catch(e) {}
             history.unshift(order);
             localStorage.setItem('hyper_my_orders', JSON.stringify(history));
+            renderQuickReorderBanner();
+        }
+
+        function renderQuickReorderBanner() {
+            const banner = document.getElementById('quick-reorder-banner');
+            if (!banner) return;
+            let history = [];
+            try {
+                const s = localStorage.getItem('hyper_my_orders');
+                if (s) history = JSON.parse(s);
+            } catch (_) {}
+            if (!Array.isArray(history) || history.length === 0) {
+                banner.style.display = 'none';
+                banner.innerHTML = '';
+                return;
+            }
+            const latest = history[0];
+            if (!latest || !latest.id) {
+                banner.style.display = 'none';
+                return;
+            }
+            const safeId = escapeHtml(latest.id);
+            const itemsCount = parseOrderItems(latest).length;
+            const totalStr = Number(latest.grandTotal || 0).toFixed(2);
+            const existingRating = orderRatingsMap[latest.id];
+            const ratingChip = existingRating
+                ? ` • تقييمك: ${'⭐'.repeat(existingRating.stars)}`
+                : '';
+
+            banner.style.display = 'block';
+            banner.innerHTML = `
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 16px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <div style="min-width: 180px;">
+                        <div style="font-size: 13.5px; font-weight: 900; color: #166534;">🔄 إعادة طلب آخر فاتورة (#${safeId})</div>
+                        <div style="font-size: 12px; color: #15803d; font-weight: 600;">${itemsCount} أصناف • الإجمالي ${totalStr} ج.م${ratingChip}</div>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button type="button" onclick="openOrderRatingModal('${safeId}')" style="background: #fffbeb; color: #92400e; border: 1px solid #fde68a; padding: 8px 12px; border-radius: 10px; font-size: 12px; font-weight: bold; cursor: pointer;">
+                            ${existingRating ? `تقييمك ${existingRating.stars}⭐` : 'قيّم الطلب ⭐'}
+                        </button>
+                        <button type="button" onclick="reorderPreviousItems('${safeId}')" style="background: var(--brand-green); color: white; border: none; padding: 8px 14px; border-radius: 10px; font-size: 12px; font-weight: 900; cursor: pointer;">
+                            <i class="fa-solid fa-rotate-right"></i> اطلبها تاني 🛒
+                        </button>
+                    </div>
+                </div>
+            `;
         }
 
         // Invoice Modal & Thermal Print
@@ -2860,6 +2994,26 @@
                         <span>${Number(order.grandTotal || 0).toFixed(2)} ج.م</span>
                     </div>
                 </div>
+
+                ${(() => {
+                    const existingRating = orderRatingsMap[order.id];
+                    const safeId = escapeHtml(order.id);
+                    return `
+                        <div onclick="openOrderRatingModal('${safeId}')" style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer;">
+                            <div>
+                                <div style="font-size: 12.5px; font-weight: 900; color: #92400e;">
+                                    ${existingRating ? `تقييمك: ${'⭐'.repeat(existingRating.stars)} (${existingRating.stars}/5)` : 'قيّم تجربتك مع هذا الطلب ⭐'}
+                                </div>
+                                <div style="font-size: 11px; color: #78350f;">
+                                    ${existingRating && existingRating.comment ? escapeHtml(existingRating.comment) : 'اضغط هنا لتقييم الخدمة وسرعة التوصيل (1 - 5 نجوم)'}
+                                </div>
+                            </div>
+                            <span style="background: #f59e0b; color: white; padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: bold; white-space: nowrap;">
+                                ${existingRating ? 'تعديل ✏️' : 'تقييم ⭐'}
+                            </span>
+                        </div>
+                    `;
+                })()}
 
                 <div style="display: flex; gap: 8px;">
                     <button class="btn-primary" style="flex: 1;" onclick="printThermalReceipt(activeInvoice)">
@@ -2986,6 +3140,7 @@
                         ? '<span style="font-size: 11px; background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 6px; font-weight: bold;">قيد التجهيز 🟡</span>'
                         : '<span style="font-size: 11px; background: #ecfdf5; color: #047857; padding: 2px 8px; border-radius: 6px; font-weight: bold;">طلب مسجل</span>';
                     const safeId = escapeHtml(order.id);
+                    const rating = orderRatingsMap[order.id];
                     return `
                         <div style="border: 1px solid var(--card-border); border-radius: 14px; padding: 12px; margin-bottom: 12px; background: white;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
@@ -2997,9 +3152,18 @@
                                 ${items.slice(0, 3).map(i => `• ${escapeHtml(i.name)} (${escapeHtml(i.weight)}) × ${Number(i.quantity) || 1}`).join('<br>')}
                                 ${items.length > 3 ? `<small style="color: #94a3b8;">+ ${items.length - 3} أصناف أخرى...</small>` : ''}
                             </div>
-                            <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 8px;">
+                            ${rating ? `
+                                <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; font-size: 11.5px; color: #92400e;">
+                                    <strong>تقييمك: ${'⭐'.repeat(rating.stars)} (${rating.stars}/5)</strong>
+                                    ${rating.comment ? `<div style="color: #78350f; margin-top: 2px;">"${escapeHtml(rating.comment)}"</div>` : ''}
+                                </div>
+                            ` : ''}
+                            <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 8px; flex-wrap: wrap; gap: 6px;">
                                 <strong style="color: var(--brand-red); font-size: 15px;">${Number(order.grandTotal || 0).toFixed(2)} ج.م</strong>
-                                <div style="display: flex; gap: 6px;">
+                                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                    <button onclick="openOrderRatingModal('${safeId}')" style="background: #fffbeb; color: #92400e; border: 1px solid #fde68a; padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;">
+                                        ⭐ ${rating ? 'تعديل التقييم' : 'قيّم الطلب'}
+                                    </button>
                                     <button onclick="reorderPreviousItems('${safeId}')" style="background: var(--brand-red); color: white; border: none; padding: 6px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;">
                                         <i class="fa-solid fa-rotate-right"></i> إعادة طلب نفس المنتجات
                                     </button>
@@ -3283,8 +3447,15 @@
             }
             adminOrders = [];
             staffAccountsList = [];
+            knownWebOrderIds.clear();
+            isFirstWebOrdersSnapshot = true;
             const ordCount = document.getElementById('admin-orders-count');
             if (ordCount) ordCount.textContent = '0';
+            const topNewBadge = document.getElementById('top-new-orders-badge');
+            if (topNewBadge) {
+                topNewBadge.style.display = 'none';
+                topNewBadge.textContent = '0';
+            }
             const custCount = document.getElementById('admin-customers-count');
             if (custCount) custCount.textContent = '0';
             const custView = document.getElementById('admin-customers-view');
@@ -3373,18 +3544,330 @@
             if (tab === 'settings') renderStaffList();
         }
 
+        // Notification Helpers (Web Audio Chime + Floating Toast + Browser Notification)
+        function playOrderNotificationChime() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                const playTone = (freq, startAt, dur) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, startAt);
+                    gain.gain.setValueAtTime(0.001, startAt);
+                    gain.gain.exponentialRampToValueAtTime(0.18, startAt + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startAt + dur);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(startAt);
+                    osc.stop(startAt + dur + 0.02);
+                };
+                const now = ctx.currentTime;
+                playTone(880, now, 0.16);
+                playTone(1174.66, now + 0.18, 0.24);
+            } catch (_) {}
+        }
+
+        function showLiveOrderToast(title, body, showAdminBtn) {
+            const toast = document.getElementById('live-order-toast');
+            const titleEl = document.getElementById('live-order-toast-title');
+            const bodyEl = document.getElementById('live-order-toast-body');
+            const actionsEl = document.getElementById('live-order-toast-actions');
+            if (!toast || !titleEl || !bodyEl) return;
+            titleEl.textContent = title;
+            bodyEl.textContent = body;
+            if (actionsEl) actionsEl.style.display = showAdminBtn ? 'block' : 'none';
+            toast.style.display = 'block';
+            if (liveToastHideTimer) clearTimeout(liveToastHideTimer);
+            liveToastHideTimer = setTimeout(() => {
+                toast.style.display = 'none';
+            }, showAdminBtn ? 12000 : 7000);
+        }
+
+        function dismissLiveOrderToast() {
+            const toast = document.getElementById('live-order-toast');
+            if (toast) toast.style.display = 'none';
+        }
+
+        function openOrdersFromLiveToast() {
+            dismissLiveOrderToast();
+            if (currentAdminRole === 'owner') {
+                openAdminPanelModal();
+                switchAdminTab('orders');
+            } else {
+                openAdminAuthOrPanel();
+            }
+        }
+
+        function triggerBrowserNotification(title, body) {
+            try {
+                if (!('Notification' in window) || Notification.permission !== 'granted') return;
+                const n = new Notification(title, {
+                    body,
+                    icon: './logo.png'
+                });
+                n.onclick = () => {
+                    window.focus();
+                    if (currentAdminRole === 'owner') {
+                        openAdminPanelModal();
+                        switchAdminTab('orders');
+                    }
+                    n.close();
+                };
+            } catch (_) {}
+        }
+
+        function updateNotificationPermissionButton() {
+            const btn = document.getElementById('admin-notify-perm-btn');
+            if (!btn) return;
+            if (!('Notification' in window)) {
+                btn.textContent = '🔔 التنبيهات الصوتية مفعلة';
+                return;
+            }
+            if (Notification.permission === 'granted') {
+                btn.textContent = 'إشعارات الطلبات الفورية مفعلة 🟢';
+                btn.style.background = '#10b981';
+            } else if (Notification.permission === 'denied') {
+                btn.textContent = 'تنبيهات المتصفح محظورة (التنبيه الصوتي نشط) 🔔';
+                btn.style.background = '#64748b';
+            } else {
+                btn.textContent = '🔔 تفعيل التنبيهات الصوتية والإشعارات';
+                btn.style.background = '#f59e0b';
+            }
+        }
+
+        async function requestOrderNotificationsPermission() {
+            playOrderNotificationChime();
+            if (!('Notification' in window)) {
+                showLiveOrderToast('🔔 التنبيهات الصوتية جاهزة', 'سيصلك تنبيه صوتي وفوري داخل الصفحة عند وصول أي طلب جديد.', false);
+                return;
+            }
+            try {
+                const perm = await Notification.requestPermission();
+                updateNotificationPermissionButton();
+                if (perm === 'granted') {
+                    showLiveOrderToast('✅ تم تفعيل الإشعارات الفورية', 'ستصلك إشعارات المتصفح + الصوت فور إرسال أي عميل لطلب جديد.', false);
+                } else {
+                    showLiveOrderToast('🔔 التنبيه الداخلي نشط', 'تم تفعيل الصوت والتنبيه داخل الصفحة عند فتح لوحة الإدارة.', false);
+                }
+            } catch (_) {}
+        }
+
         // Live Orders Listener in Firestore (Owner Admin ONLY)
         function listenToLiveOrders() {
             if (!firestoreDb || currentAdminRole !== 'owner') return;
             if (typeof ordersUnsubscribe === 'function') ordersUnsubscribe();
+            knownWebOrderIds.clear();
+            isFirstWebOrdersSnapshot = true;
             ordersUnsubscribe = firestoreDb.collection("store_orders").orderBy("createdAtTimestamp", "desc").onSnapshot(snapshot => {
-                adminOrders = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+                const nextOrders = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+                if (isFirstWebOrdersSnapshot) {
+                    isFirstWebOrdersSnapshot = false;
+                    nextOrders.forEach(o => knownWebOrderIds.add(o.id));
+                } else {
+                    const newlyArrived = nextOrders.filter(o => !knownWebOrderIds.has(o.id) && o.status === 'new');
+                    nextOrders.forEach(o => knownWebOrderIds.add(o.id));
+                    if (newlyArrived.length > 0) {
+                        const latest = newlyArrived[0];
+                        playOrderNotificationChime();
+                        showLiveOrderToast(
+                            `🚨 طلب شراء جديد وارد! #${latest.id}`,
+                            `العميل: ${latest.customerName || 'عميل'} • الإجمالي: ${Number(latest.grandTotal || 0).toFixed(2)} ج.م`,
+                            true
+                        );
+                        triggerBrowserNotification(
+                            `🚨 طلب جديد وارد #${latest.id}`,
+                            `العميل: ${latest.customerName || 'عميل'} • ${Number(latest.grandTotal || 0).toFixed(2)} ج.م`
+                        );
+                    }
+                }
+                adminOrders = nextOrders;
                 const countEl = document.getElementById('admin-orders-count');
                 if (countEl) countEl.textContent = adminOrders.length;
+                const newOrdersCount = adminOrders.filter(o => o.status === 'new').length;
+                const topNewBadge = document.getElementById('top-new-orders-badge');
+                if (topNewBadge) {
+                    topNewBadge.style.display = newOrdersCount > 0 ? 'inline-block' : 'none';
+                    topNewBadge.textContent = String(newOrdersCount);
+                }
                 renderAdminOrdersList();
                 renderAdminCustomersCRM();
                 renderAdminReports();
             }, err => console.warn("Orders listener error:", err));
+        }
+
+        // Order Ratings Sync & Modal Functions (Zero PII; 1-5 stars + optional comment)
+        function loadOrderRatingsFromStorage() {
+            try {
+                const raw = localStorage.getItem('hyper_order_ratings');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        orderRatingsMap = { ...parsed, ...orderRatingsMap };
+                    }
+                }
+            } catch (_) {}
+        }
+
+        function saveOrderRatingsToStorage() {
+            try {
+                localStorage.setItem('hyper_order_ratings', JSON.stringify(orderRatingsMap));
+            } catch (_) {}
+        }
+
+        function listenToOrderRatings() {
+            if (!firestoreDb) return;
+            if (typeof ratingsUnsubscribe === 'function') ratingsUnsubscribe();
+            ratingsUnsubscribe = firestoreDb.collection('order_ratings').onSnapshot(snapshot => {
+                const merged = { ...orderRatingsMap };
+                snapshot.docs.forEach(doc => {
+                    const data = doc.data() || {};
+                    const stars = parseInt(data.stars, 10);
+                    if (!isNaN(stars) && stars >= 1 && stars <= 5) {
+                        merged[doc.id] = {
+                            orderId: data.orderId || doc.id,
+                            stars,
+                            comment: String(data.comment || ''),
+                            customerName: String(data.customerName || ''),
+                            createdAt: Number(data.createdAt) || Date.now(),
+                            updatedAt: Number(data.updatedAt) || Date.now()
+                        };
+                    }
+                });
+                orderRatingsMap = merged;
+                saveOrderRatingsToStorage();
+                renderQuickReorderBanner();
+                if (currentAdminRole === 'owner') {
+                    renderAdminOrdersList();
+                    renderAdminReports();
+                }
+            }, err => console.warn('Order ratings listener error:', err));
+        }
+
+        function openOrderRatingModal(orderId) {
+            let history = [];
+            try {
+                const s = localStorage.getItem('hyper_my_orders');
+                if (s) history = JSON.parse(s);
+            } catch (_) {}
+            const order = history.find(x => x.id === orderId)
+                || (activeInvoice && activeInvoice.id === orderId ? activeInvoice : null)
+                || adminOrders.find(x => x.id === orderId)
+                || { id: orderId, customerName: 'عميل هايبر الحياة' };
+            ratingTargetOrder = order;
+            const existing = orderRatingsMap[order.id];
+            setOrderRatingStars(existing ? existing.stars : 5);
+            const metaEl = document.getElementById('rating-order-meta');
+            if (metaEl) metaEl.textContent = `فاتورة #${order.id} • ${order.customerName || 'عميل هايبر الحياة'}`;
+            const commentInput = document.getElementById('rating-comment-input');
+            if (commentInput) commentInput.value = existing ? (existing.comment || '') : '';
+            document.getElementById('order-rating-modal').classList.add('active');
+        }
+
+        function closeOrderRatingModal() {
+            document.getElementById('order-rating-modal').classList.remove('active');
+            ratingTargetOrder = null;
+        }
+
+        function setOrderRatingStars(stars) {
+            selectedRatingStars = Math.min(5, Math.max(1, parseInt(stars, 10) || 5));
+            const labels = {
+                1: 'غير راضٍ 😞',
+                2: 'مقبول 😐',
+                3: 'جيد 🙂',
+                4: 'ممتاز جداً 😊',
+                5: 'رائع ومميز 🤩'
+            };
+            document.querySelectorAll('#rating-stars-row .rating-star-btn').forEach(btn => {
+                const s = parseInt(btn.getAttribute('data-star'), 10);
+                btn.style.color = s <= selectedRatingStars ? '#f59e0b' : '#cbd5e1';
+            });
+            const labelEl = document.getElementById('rating-star-label');
+            if (labelEl) labelEl.textContent = `${selectedRatingStars} من 5 — ${labels[selectedRatingStars]}`;
+        }
+
+        function toggleRatingQuickTag(tag) {
+            const input = document.getElementById('rating-comment-input');
+            if (!input) return;
+            const cur = input.value.trim();
+            if (cur.includes(tag)) {
+                input.value = cur.replace(tag, '').replace(/\s*•\s*$/g, '').trim();
+            } else {
+                input.value = (cur ? `${cur} • ${tag}` : tag).slice(0, 500);
+            }
+        }
+
+        async function submitOrderRatingWeb() {
+            if (!ratingTargetOrder || !ratingTargetOrder.id) return;
+            const orderId = String(ratingTargetOrder.id).trim();
+            const stars = Math.min(5, Math.max(1, parseInt(selectedRatingStars, 10) || 5));
+            const commentInput = document.getElementById('rating-comment-input');
+            const comment = (commentInput ? commentInput.value : '').trim().slice(0, 500);
+            const customerName = String(ratingTargetOrder.customerName || 'عميل هايبر الحياة').trim().slice(0, 60) || 'عميل هايبر الحياة';
+            const btn = document.getElementById('submit-rating-btn');
+            if (btn) btn.disabled = true;
+
+            const existing = orderRatingsMap[orderId];
+            const now = Date.now();
+            let createdAt = existing && existing.createdAt ? existing.createdAt : now;
+
+            orderRatingsMap[orderId] = {
+                orderId,
+                stars,
+                comment,
+                customerName,
+                createdAt,
+                updatedAt: now
+            };
+            saveOrderRatingsToStorage();
+
+            try {
+                if (firestoreDb) {
+                    const docRef = firestoreDb.collection('order_ratings').doc(orderId);
+                    const snap = await docRef.get();
+                    if (snap && typeof snap.exists === 'function' && snap.exists()) {
+                        const existingData = snap.data() || {};
+                        const remoteCreated = Number(existingData.createdAt) || createdAt;
+                        createdAt = remoteCreated;
+                        await docRef.update({
+                            orderId,
+                            stars,
+                            comment,
+                            customerName,
+                            createdAt: remoteCreated,
+                            updatedAt: now
+                        });
+                    } else {
+                        await docRef.set({
+                            orderId,
+                            stars,
+                            comment,
+                            customerName,
+                            createdAt,
+                            updatedAt: now
+                        });
+                    }
+                    orderRatingsMap[orderId].createdAt = createdAt;
+                    saveOrderRatingsToStorage();
+                }
+                closeOrderRatingModal();
+                renderQuickReorderBanner();
+                if (document.getElementById('my-orders-modal').classList.contains('active')) {
+                    openMyOrdersModal();
+                }
+                if (document.getElementById('invoice-modal').classList.contains('active') && activeInvoice && activeInvoice.id === orderId) {
+                    openInvoiceModal(activeInvoice);
+                }
+                showLiveOrderToast('شكراً لتقييمك ⭐', `تم حفظ تقييمك (${stars} من 5 نجوم) لطلب #${orderId} بنجاح 💛`, false);
+            } catch (err) {
+                console.warn('Order rating sync error:', err);
+                closeOrderRatingModal();
+                renderQuickReorderBanner();
+                showLiveOrderToast('تم حفظ تقييمك محلياً ⭐', `تم تسجيل تقييمك (${stars} نجوم) على هذا الجهاز.`, false);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
         function listenToStaffAccounts() {
@@ -3639,6 +4122,16 @@
                                 <strong>الإجمالي: ${Number(order.grandTotal || 0).toFixed(2)} ج.م</strong>
                             </div>
                         </div>
+                        ${(() => {
+                            const rating = orderRatingsMap[order.id];
+                            if (!rating) return '';
+                            return `
+                                <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 7px 10px; margin-bottom: 10px; font-size: 12px; color: #92400e;">
+                                    <strong>⭐ تقييم العميل: ${'⭐'.repeat(rating.stars)} (${rating.stars}/5)</strong>
+                                    ${rating.comment ? `<div style="color: #78350f; margin-top: 2px;">💬 "${escapeHtml(rating.comment)}"</div>` : ''}
+                                </div>
+                            `;
+                        })()}
                         <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
                             <a href="tel:${waPhone}" class="top-bar-btn" style="background: #0284c7;">
                                 <i class="fa-solid fa-phone"></i> اتصال
@@ -4699,6 +5192,8 @@
             const cardCount = activeSalesOrders.length - cashCount;
             const cashPercent = activeSalesOrders.length > 0 ? Math.round((cashCount / activeSalesOrders.length) * 100) : 0;
             const maxProdQty = topProducts.length > 0 ? Math.max(...topProducts.map(p => p.totalQuantity), 1) : 1;
+            const allRatings = Object.values(orderRatingsMap || {}).filter(r => r && r.stars >= 1 && r.stars <= 5);
+            const avgRating = allRatings.length > 0 ? (allRatings.reduce((s, r) => s + r.stars, 0) / allRatings.length) : 0;
 
             const topProductsSection = topProducts.length === 0
                 ? '<p style="font-size: 12px; color: var(--text-secondary);">لا توجد مبيعات مسجلة حتى الآن لحساب أكثر المنتجات طلباً</p>'
@@ -4730,7 +5225,7 @@
                 `).join('');
 
             reportsDiv.innerHTML = `
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px;">
                     <div style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 14px; border-radius: 14px;">
                         <div style="font-size: 12px; color: #15803d; font-weight: bold;">إجمالي المبيعات</div>
                         <div style="font-size: 22px; font-weight: 900; color: #166534; margin: 4px 0;">${totalRev.toFixed(1)} ج.م</div>
@@ -4745,6 +5240,11 @@
                         <div style="font-size: 12px; color: #1d4ed8; font-weight: bold;">متوسط الفاتورة (AOV)</div>
                         <div style="font-size: 22px; font-weight: 900; color: #1e40af; margin: 4px 0;">${aov.toFixed(1)} ج.م</div>
                         <small style="color: var(--text-secondary);">لكل عملية شراء فعّالة</small>
+                    </div>
+                    <div style="background: #fffbeb; border: 1px solid #fde68a; padding: 14px; border-radius: 14px;">
+                        <div style="font-size: 12px; color: #92400e; font-weight: bold;">تقييم العملاء ⭐</div>
+                        <div style="font-size: 22px; font-weight: 900; color: #d97706; margin: 4px 0;">${allRatings.length > 0 ? `${avgRating.toFixed(1)} / 5 ⭐` : '— ⭐'}</div>
+                        <small style="color: var(--text-secondary);">${allRatings.length > 0 ? `من إجمالي ${allRatings.length} تقييم` : 'لا توجد تقييمات بعد'}</small>
                     </div>
                 </div>
 

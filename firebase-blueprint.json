@@ -164,6 +164,32 @@
         }
       },
       "required": ["email", "role", "isActive"]
+    },
+    "OrderRating": {
+      "title": "OrderRating",
+      "description": "Customer rating (1-5 stars + optional review comment) for a completed or placed order",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string"
+        },
+        "stars": {
+          "type": "integer"
+        },
+        "comment": {
+          "type": "string"
+        },
+        "customerName": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        }
+      },
+      "required": ["orderId", "stars", "comment", "customerName", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -178,6 +204,12 @@
         "$ref": "#/entities/Order"
       },
       "description": "Incoming customer orders: guests/customers can create, only admin can read/update/delete"
+    },
+    "/order_ratings/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/OrderRating"
+      },
+      "description": "Publicly readable order star ratings without PII; guests can rate orders, only owner admin can delete"
     },
     "/users/{userId}/orders/{orderId}": {
       "schema": {

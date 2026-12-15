@@ -8,9 +8,11 @@ import com.example.data.model.AdminRole
 import com.example.data.model.CartItem
 import com.example.data.model.Order
 import com.example.data.model.OrderItem
+import com.example.data.model.OrderRating
 import com.example.data.model.Product
 import com.example.data.model.StaffAccount
 import com.example.data.repository.MarketRepository
+import com.example.util.OrderNotificationHelper
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,6 +72,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val allOrders: StateFlow<List<Order>> = repository.allOrders
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val orderRatings: StateFlow<Map<String, OrderRating>> = repository.orderRatings
+
     // Customer-visible orders: strictly scoped to this device's placed orders or signed-in UID
     val customerOrders: StateFlow<List<Order>> = combine(
         allOrders,
@@ -127,6 +131,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    private val _ratingTargetOrder = MutableStateFlow<Order?>(null)
+    val ratingTargetOrder: StateFlow<Order?> = _ratingTargetOrder.asStateFlow()
 
     // Filtered Products
     val filteredProducts: StateFlow<List<Product>> = combine(
@@ -480,11 +487,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             repository.insertOrder(order)
+            OrderNotificationHelper.showCustomerOrderConfirmationNotification(
+                context = getApplication(),
+                orderId = orderId,
+                total = grandTotal
+            )
             _activeInvoiceOrder.value = order
             _showCheckoutDialog.value = false
             _showInvoiceDialog.value = true
             clearCart()
             showToast("تم تسجيل وإرسال طلبك بنجاح! 🚀")
+        }
+    }
+
+    fun openOrderRating(order: Order) {
+        _ratingTargetOrder.value = order
+    }
+
+    fun closeOrderRating() {
+        _ratingTargetOrder.value = null
+    }
+
+    fun submitOrderRating(orderId: String, stars: Int, comment: String, customerName: String) {
+        viewModelScope.launch {
+            val res = repository.submitOrderRating(orderId, stars, comment, customerName)
+            _ratingTargetOrder.value = null
+            if (res.isSuccess) {
+                showToast("شكراً لتقييمك (${stars} ⭐)! رأيك يساعدنا نتحسن دائماً 💛")
+            } else {
+                showToast("تم حفظ تقييمك (${stars} ⭐) على جهازك وسيتم مزامنته تلقائياً ⭐")
+            }
         }
     }
 
